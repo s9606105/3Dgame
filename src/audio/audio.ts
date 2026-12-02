@@ -10,6 +10,8 @@
 export type Sfx =
   | 'jump'
   | 'bounce'
+  | 'fanOn'
+  | 'fanOff'
   | 'land'
   | 'recordStart'
   | 'recordEnd'
@@ -89,6 +91,13 @@ export class Audio {
         break;
       case 'door':
         this.sweep(t, 300, 120, 0.6, 0.18);
+        break;
+      case 'fanOn':
+        this.sweep(t, 400, 2400, 0.7, 0.16);
+        this.tone('sine', 110, 220, t, 0.6, 0.08);
+        break;
+      case 'fanOff':
+        this.sweep(t, 2000, 300, 0.6, 0.1);
         break;
       case 'complete':
         [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, f, t + i * 0.09, 0.5, 0.13));

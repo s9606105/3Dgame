@@ -45,6 +45,15 @@ export class LevelView {
   private readonly platforms: THREE.Object3D[] = [];
   private readonly plates: { pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; glow: number }[] = [];
   private readonly pads: { top: THREE.Object3D; arrows: THREE.Object3D; squash: number }[] = [];
+  private readonly fans: {
+    rotor: THREE.Object3D;
+    streaks: THREE.Mesh[];
+    column: THREE.MeshStandardMaterial;
+    hub: THREE.MeshStandardMaterial;
+    power: number;
+    spin: number;
+    height: number;
+  }[] = [];
   private readonly goal: THREE.Group;
   private readonly clouds: THREE.Object3D[] = [];
   /** Static meshes the camera should not clip through. */
@@ -164,10 +173,73 @@ export class LevelView {
       this.pads.push({ top, arrows, squash: 0 });
     }
 
+    for (const f of def.fans) this.buildFan(root, f);
+
     this.goal = this.buildGoal(root);
 
     this.player = makeActor('player');
     root.add(this.player.root);
+  }
+
+  /** Grated fan in the floor, a spinning rotor, and a column of rising wind streaks. */
+  private buildFan(root: THREE.Group, f: LevelDef['fans'][number]): void {
+    const tint = PALETTE.links[f.link % PALETTE.links.length]!;
+    const g = new THREE.Group();
+    g.position.set(f.pos.x, f.pos.y, f.pos.z);
+    const w = f.half.x * 2;
+    const d = f.half.z * 2;
+    const r = Math.min(w, d) * 0.46;
+    const rim = new THREE.Mesh(new RoundedBoxGeometry(w + 0.2, 0.14, d + 0.2, 2, 0.06), std(0x5a5170));
+    rim.position.y = 0.02;
+    rim.receiveShadow = true;
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.06, 32), std(0x2c2840, { roughness: 1 }));
+    well.position.y = 0.07;
+    const hub = std(tint, { emissive: tint, emissiveIntensity: 0.3, metalness: 0.3, roughness: 0.4 });
+    const rotor = new THREE.Group();
+    rotor.position.y = 0.12;
+    rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.22, r * 0.22, 0.08, 16), hub));
+    const bladeMat = std(0xd8d2e8, { metalness: 0.4, roughness: 0.35 });
+    for (let k = 0; k < 4; k++) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(r * 0.85, 0.03, r * 0.3), bladeMat);
+      b.position.x = r * 0.5;
+      b.rotation.x = 0.35;
+      const arm = new THREE.Group();
+      arm.rotation.y = (k * Math.PI) / 2;
+      arm.add(b);
+      rotor.add(arm);
+    }
+    const column = new THREE.MeshStandardMaterial({
+      color: tint,
+      emissive: tint,
+      emissiveIntensity: 0.4,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, f.height, 24, 1, true), column);
+    tube.position.y = f.height / 2;
+    const streakMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xffffff,
+      emissiveIntensity: 1.2,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    const streaks: THREE.Mesh[] = [];
+    const rand = rng(hashString(`${this.def.id}:fan:${f.pos.x},${f.pos.z}`));
+    for (let k = 0; k < 14; k++) {
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.7 + rand() * 0.6, 0.035), streakMat);
+      const a = rand() * Math.PI * 2;
+      const rr = rand() * r * 0.85;
+      s.position.set(Math.cos(a) * rr, rand() * f.height, Math.sin(a) * rr);
+      streaks.push(s);
+      g.add(s);
+    }
+    g.add(rim, well, rotor, tube);
+    root.add(g);
+    this.fans.push({ rotor, streaks, column, hub, power: 0, spin: 0, height: f.height });
   }
 
   private buildBlock(root: THREE.Group, b: LevelDef['blocks'][number], rand: () => number): void {
@@ -221,7 +293,7 @@ export class LevelView {
       if (Math.abs(x) < 2) continue;
       const near = (p: { pos: { x: number; z: number }; half: { x: number; z: number } }) =>
         Math.abs(p.pos.x - x) < p.half.x + 0.4 && Math.abs(p.pos.z - z) < p.half.z + 0.4;
-      if (this.def.plates.some(near) || this.def.pads.some(near)) continue;
+      if (this.def.plates.some(near) || this.def.pads.some(near) || this.def.fans.some(near)) continue;
       if (rand() < 0.75) {
         const t = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28 + rand() * 0.2, 4), tuftMat);
         t.position.set(x, top + 0.1, z);
@@ -412,6 +484,23 @@ export class LevelView {
         a.position.y = 0.55 + ((k * 0.42 + time * 0.9) % 1.26);
         a.scale.setScalar(1 - ((k * 0.42 + time * 0.9) % 1.26) / 1.6);
       });
+    }
+
+    for (let i = 0; i < this.fans.length; i++) {
+      const f = this.fans[i]!;
+      const on = curr.fans[i] === true;
+      // Spin-up and spin-down are eased so the fan reads as machinery, not a light switch.
+      f.power += ((on ? 1 : 0) - f.power) * Math.min(1, dt * (on ? 3 : 1.5));
+      f.spin += dt * (1.5 + f.power * 22);
+      f.rotor.rotation.y = f.spin;
+      f.hub.emissiveIntensity = 0.3 + f.power * 2;
+      f.column.opacity = f.power * 0.12;
+      for (let k = 0; k < f.streaks.length; k++) {
+        const s = f.streaks[k]!;
+        s.visible = f.power > 0.05;
+        s.position.y = (s.position.y + dt * (6 + (k % 4)) * f.power) % f.height;
+        s.scale.y = 0.3 + f.power * 0.7;
+      }
     }
 
     this.goal.rotation.y = time * 0.8;

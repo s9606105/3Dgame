@@ -1,6 +1,6 @@
 /**
  * MODULE: sim/levels
- * Purpose: Declarative level data for the first island.
+ * Purpose: Declarative level data for every island.
  * Use case: Add a level by appending a LevelDef; the sim and renderer build everything from it.
  *
  * Conventions: metres, +y up, the player starts near +z and progresses toward -z.
@@ -60,6 +60,17 @@ export interface PadDef {
   power: number;
 }
 
+export interface FanDef {
+  /** Centre of the fan's top surface (the column starts here). */
+  pos: Vec3;
+  half: { x: number; z: number };
+  /** Height of the column above `pos`; the player hovers with their feet at its top. */
+  height: number;
+  /** Blows only while ALL of these plates are pressed; empty = always on. */
+  plates: number[];
+  link: number;
+}
+
 export interface LevelDef {
   id: string;
   /** 1-based island number, used for grouping in the UI. */
@@ -78,6 +89,7 @@ export interface LevelDef {
   platforms: PlatformDef[];
   boxes: BoxDef[];
   pads: PadDef[];
+  fans: FanDef[];
 }
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
@@ -91,10 +103,11 @@ function ground(x0: number, x1: number, z0: number, z1: number, top = 0, depth =
   };
 }
 
-export const ISLAND_NAMES = ['', '第一座島 · 微風草原', '第二座島 · 雲上石階'];
+export const ISLAND_NAMES = ['', '第一座島 · 微風草原', '第二座島 · 雲上石階', '第三座島 · 風之遺跡'];
 
-type RawLevel = Omit<LevelDef, 'island' | 'pads'> & { pads?: PadDef[] };
-const island = (n: number, levels: RawLevel[]): LevelDef[] => levels.map((l) => ({ ...l, island: n, pads: l.pads ?? [] }));
+type RawLevel = Omit<LevelDef, 'island' | 'pads' | 'fans'> & { pads?: PadDef[]; fans?: FanDef[] };
+const island = (n: number, levels: RawLevel[]): LevelDef[] =>
+  levels.map((l) => ({ ...l, island: n, pads: l.pads ?? [], fans: l.fans ?? [] }));
 
 const ISLAND_1: RawLevel[] = [
   {
@@ -244,6 +257,161 @@ const ISLAND_2: RawLevel[] = [
     ],
     boxes: [],
   },
+  {
+    id: '2-4',
+    name: '高處的開關',
+    hint: '這次壓力板在高台上，門在下面。踩住開關的人，趕不上關門前跑到門口。',
+    spawn: v(1.5, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -18),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [
+      ground(-7, 5, -10, 6),
+      ground(-7, -3.4, -4, 2, 3.2, 3.2, 'stone'),
+      ground(-1.5, 1.5, -14, -10),
+      ground(-5, 5, -22, -14),
+    ],
+    plates: [{ pos: v(-5.2, 3.2, -1), half: { x: 0.8, z: 0.8 }, link: 0 }],
+    doors: [{ center: v(0, 1.3, -12), size: v(3, 2.6, 0.4), plates: [0], link: 0 }],
+    platforms: [],
+    boxes: [],
+    pads: [{ pos: v(-1.6, 0, -1), half: { x: 0.8, z: 0.8 }, power: 14 }],
+  },
+  {
+    id: '2-5',
+    name: '回聲階梯',
+    hint: '三層石階，一層比一層高。第一個回聲當第一級台階，第二個回聲要踩著第一個爬上去當第二級。按 R 可以提早結束錄製。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 8, -21),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [
+      ground(-5, 5, -6, 6),
+      ground(-5, 5, -12, -6, 3.2, 6.2, 'stone'),
+      ground(-5, 5, -18, -12, 5.6, 8.6, 'stone'),
+      ground(-5, 5, -24, -18, 8, 11, 'stone'),
+    ],
+    plates: [],
+    doors: [],
+    platforms: [],
+    boxes: [],
+    pads: [{ pos: v(0, 0, -3.6), half: { x: 0.8, z: 0.8 }, power: 14 }],
+  },
 ];
 
-export const LEVELS: LevelDef[] = [...island(1, ISLAND_1), ...island(2, ISLAND_2)];
+const ISLAND_3: RawLevel[] = [
+  {
+    id: '3-1',
+    name: '上升氣流',
+    hint: '風扇會把你吹上高台，飄到頂端時往前走就能上去。可是風扇要有人踩住壓力板才會轉。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 6, -12),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -8, 6), ground(-5, 5, -16, -8, 6, 8, 'stone')],
+    plates: [{ pos: v(3.5, 0, 3), half: { x: 0.8, z: 0.8 }, link: 0 }],
+    doors: [],
+    platforms: [],
+    boxes: [],
+    fans: [{ pos: v(0, 0, -6.9), half: { x: 0.9, z: 0.9 }, height: 6.5, plates: [0], link: 0 }],
+  },
+  {
+    id: '3-2',
+    name: '風的開關',
+    hint: '控制風扇的壓力板在左邊的高台上，彈跳墊可以送人上去。',
+    spawn: v(2.5, 0, 4),
+    spawnYaw: 0,
+    goal: v(3, 7, -14),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [
+      ground(-7, 7, -10, 6),
+      ground(-7, -3.4, -4, 2, 3.2, 3.2, 'stone'),
+      ground(-7, 7, -18, -10, 7, 9, 'stone'),
+    ],
+    plates: [{ pos: v(-5.2, 3.2, -1), half: { x: 0.8, z: 0.8 }, link: 3 }],
+    doors: [],
+    platforms: [],
+    boxes: [],
+    pads: [{ pos: v(-1.6, 0, -1), half: { x: 0.8, z: 0.8 }, power: 14 }],
+    fans: [{ pos: v(3, 0, -9.1), half: { x: 0.9, z: 0.9 }, height: 7.5, plates: [0], link: 3 }],
+  },
+  {
+    id: '3-3',
+    name: '連鎖氣流',
+    hint: '一號風扇送人上右邊的平台，平台上的壓力板控制二號風扇。兩個回聲，一個接一個。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(-3, 9, -15),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [
+      ground(-7, 7, -10, 6),
+      ground(3.4, 7, -8, 0, 4.5, 4.5, 'stone'),
+      ground(-7, 7, -20, -10, 9, 11, 'stone'),
+    ],
+    plates: [
+      { pos: v(-4.5, 0, 3), half: { x: 0.8, z: 0.8 }, link: 0 },
+      { pos: v(5.4, 4.5, -4), half: { x: 0.8, z: 0.8 }, link: 3 },
+    ],
+    doors: [],
+    platforms: [],
+    boxes: [],
+    fans: [
+      { pos: v(2.5, 0, -4), half: { x: 0.9, z: 0.9 }, height: 5, plates: [0], link: 0 },
+      { pos: v(-3, 0, -9.1), half: { x: 0.9, z: 0.9 }, height: 9.5, plates: [1], link: 3 },
+    ],
+  },
+  {
+    id: '3-4',
+    name: '風箱',
+    hint: '風扇要兩塊壓力板同時有重量才會轉。木箱和回聲各負責一塊。',
+    spawn: v(0, 0, 5),
+    spawnYaw: 0,
+    goal: v(0, 6, -12),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-6, 6, -8, 7), ground(-6, 6, -16, -8, 6, 8, 'stone')],
+    plates: [
+      { pos: v(-4, 0, -2), half: { x: 0.8, z: 0.8 }, link: 1 },
+      { pos: v(4, 0, -2), half: { x: 0.8, z: 0.8 }, link: 1 },
+    ],
+    doors: [],
+    platforms: [],
+    boxes: [{ center: v(4, 0.5, 2.5), size: 1 }],
+    fans: [{ pos: v(0, 0, -6.9), half: { x: 0.9, z: 0.9 }, height: 6.5, plates: [0, 1], link: 1 }],
+  },
+  {
+    id: '3-5',
+    name: '回聲交響',
+    hint: '終章。風扇、門、風扇：每一個機關都要有人守著。最多三個回聲，想清楚誰先誰後。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(-4, 9, -15),
+    maxEchoes: 3,
+    echoSeconds: 8,
+    blocks: [
+      ground(-8, 8, -10, 6),
+      ground(-8, -4.4, -4, 4, 4.5, 4.5, 'stone'),
+      ground(8, 16, -6, 2),
+      ground(-8, 8, -20, -10, 9, 11, 'stone'),
+    ],
+    plates: [
+      { pos: v(5, 0, 4), half: { x: 0.8, z: 0.8 }, link: 0 },
+      { pos: v(-6.4, 4.5, 0), half: { x: 0.8, z: 0.8 }, link: 3 },
+      { pos: v(12, 0, -2), half: { x: 0.8, z: 0.8 }, link: 2 },
+    ],
+    doors: [{ center: v(8.2, 1.3, -2), size: v(0.4, 2.6, 8), plates: [1], link: 3 }],
+    platforms: [],
+    boxes: [],
+    fans: [
+      { pos: v(-3.5, 0, 0), half: { x: 0.9, z: 0.9 }, height: 5, plates: [0], link: 0 },
+      { pos: v(-4, 0, -9.1), half: { x: 0.9, z: 0.9 }, height: 9.5, plates: [2], link: 2 },
+    ],
+  },
+];
+
+export const LEVELS: LevelDef[] = [...island(1, ISLAND_1), ...island(2, ISLAND_2), ...island(3, ISLAND_3)];

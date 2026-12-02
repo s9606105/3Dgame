@@ -268,6 +268,237 @@ describe('Island 2 levels are solvable, and need their echoes', () => {
   });
 });
 
+const IDLE = { moveX: 0, moveZ: 0, jump: false };
+
+/** Rides a fan: walk onto it, wait until lifted above `y`. */
+function rideFan(bot: Bot, x: number, z: number, y: number): boolean {
+  bot.walk(x, z, { tol: 0.2, max: 600 });
+  return bot.run(600, () => IDLE, (s) => s.player.y > y);
+}
+
+describe('More island 2 levels', () => {
+  it('2-4 高處的開關: whoever holds the high plate cannot reach the door in time', () => {
+    const sim = new Sim(level('2-4'));
+    const bot = new Bot(sim);
+    bot.walk(-1.6, -1, { tol: 0.2 });
+    bot.walk(-5.2, -1, { max: 400 });
+    expect(sim.snapshot().plates[0]).toBe(true);
+    bot.walk(0, -9, { max: 600 });
+    bot.walk(0, -18, { max: 600 });
+    expect(sim.status).toBe('playing');
+    sim.dispose();
+  });
+
+  it('2-4 高處的開關: echo bounces up and holds the plate', () => {
+    const sim = new Sim(level('2-4'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(-1.6, -1, { tol: 0.2 });
+    bot.walk(-5.2, -1, { max: 400 });
+    bot.finishRecording();
+    bot.walk(0, -9, { max: 600 });
+    bot.walk(0, -18, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('2-5 回聲階梯: one echo is not enough', () => {
+    const sim = new Sim(level('2-5'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -11.6, { max: 400 });
+    sim.stopRecording();
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -9.6, { max: 400 });
+    bot.run(600, () => IDLE, (s) => !s.echoes[0]!.playing);
+    bot.walk(0, -21, { max: 900, jump: Bot.fullJumps(() => true) });
+    expect(sim.status).toBe('playing');
+    sim.dispose();
+  });
+
+  it('2-5 回聲階梯: two echoes stacked into a staircase', () => {
+    const sim = new Sim(level('2-5'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -11.6, { max: 400 });
+    sim.stopRecording();
+
+    sim.startRecording();
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -9.6, { max: 400 });
+    bot.run(600, () => IDLE, (s) => !s.echoes[0]!.playing);
+    bot.walk(0, -17.6, { max: 600, jump: Bot.fullJumps((s) => s.player.z < -9.4 && s.player.z > -13) });
+    expect(sim.isRecording).toBe(true); // the climb fits inside 8 s
+    expect(sim.snapshot().player.y).toBeGreaterThan(5.5);
+    sim.stopRecording();
+    expect(sim.echoCount).toBe(2);
+
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -9.6, { max: 400 });
+    bot.run(900, () => IDLE, (s) => s.echoes.every((e) => !e.playing));
+    bot.walk(0, -21, {
+      max: 900,
+      jump: Bot.fullJumps(
+        (s) => (s.player.z < -9.4 && s.player.z > -13) || (s.player.z < -15.4 && s.player.z > -19),
+      ),
+    });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+});
+
+describe('Island 3 (fans) levels are solvable, and need their echoes', () => {
+  it('a running fan lifts the player to a steady hover at the column top', () => {
+    const sim = new Sim(level('3-1'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(3.5, 3);
+    bot.finishRecording();
+    expect(rideFan(bot, 0, -6.9, 6.2)).toBe(true);
+    const ys: number[] = [];
+    bot.run(120, () => IDLE);
+    for (let i = 0; i < 60; i++) {
+      sim.step(IDLE);
+      ys.push(sim.snapshot().player.y);
+    }
+    expect(Math.min(...ys)).toBeGreaterThan(6.2);
+    expect(Math.max(...ys)).toBeLessThan(7.0);
+    sim.dispose();
+  });
+
+  it('3-1 上升氣流: fan is off without an echo on the plate', () => {
+    const sim = new Sim(level('3-1'));
+    const bot = new Bot(sim);
+    expect(rideFan(bot, 0, -6.9, 1)).toBe(false);
+    bot.walk(0, -12, { max: 400, jump: Bot.fullJumps(() => true) });
+    expect(sim.status).toBe('playing');
+    sim.dispose();
+  });
+
+  it('3-1 上升氣流: echo holds the plate, the fan lifts the player', () => {
+    const sim = new Sim(level('3-1'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(3.5, 3);
+    bot.finishRecording();
+    expect(rideFan(bot, 0, -6.9, 6.2)).toBe(true);
+    bot.walk(0, -12, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('3-2 風的開關: holding the plate yourself leaves the fan unattended', () => {
+    const sim = new Sim(level('3-2'));
+    const bot = new Bot(sim);
+    bot.walk(-1.6, -1, { tol: 0.2 });
+    bot.walk(-5.2, -1, { max: 400 });
+    expect(sim.snapshot().fans[0]).toBe(true);
+    expect(rideFan(bot, 3, -9.1, 1)).toBe(false);
+    sim.dispose();
+  });
+
+  it('3-2 風的開關: echo bounces up to the switch, player rides the fan', () => {
+    const sim = new Sim(level('3-2'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(-1.6, -1, { tol: 0.2 });
+    bot.walk(-5.2, -1, { max: 400 });
+    sim.stopRecording();
+    expect(rideFan(bot, 3, -9.1, 7.2)).toBe(true);
+    bot.walk(3, -14, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('3-3 連鎖氣流: one echo only gets the player halfway', () => {
+    const sim = new Sim(level('3-3'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(-4.5, 3);
+    sim.stopRecording();
+    expect(rideFan(bot, 2.5, -4, 4.7)).toBe(true);
+    bot.walk(5.4, -4);
+    expect(sim.snapshot().fans[1]).toBe(true);
+    expect(rideFan(bot, -3, -9.1, 1)).toBe(false);
+    sim.dispose();
+  });
+
+  it('3-3 連鎖氣流: two echoes chain both fans', () => {
+    const sim = new Sim(level('3-3'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(-4.5, 3);
+    sim.stopRecording();
+    sim.startRecording();
+    expect(rideFan(bot, 2.5, -4, 4.7)).toBe(true);
+    bot.walk(5.4, -4);
+    sim.stopRecording();
+    expect(rideFan(bot, -3, -9.1, 9.2)).toBe(true);
+    bot.walk(-3, -15, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('3-4 風箱: box on one plate, echo on the other, fan carries the player', () => {
+    const sim = new Sim(level('3-4'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(-4, -2);
+    bot.finishRecording();
+    bot.walk(4, 4);
+    bot.walk(4, -1.15, { max: 500 });
+    expect(sim.snapshot().plates[1]).toBe(true);
+    bot.walk(2.2, -1.2);
+    expect(rideFan(bot, 0, -6.9, 6.2)).toBe(true);
+    bot.walk(0, -12, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('3-4 風箱: the box alone does not start the fan', () => {
+    const sim = new Sim(level('3-4'));
+    const bot = new Bot(sim);
+    bot.walk(4, 4);
+    bot.walk(4, -1.15, { max: 500 });
+    bot.walk(2.2, -1.2);
+    expect(rideFan(bot, 0, -6.9, 1)).toBe(false);
+    sim.dispose();
+  });
+
+  it('3-5 回聲交響: fan, door, fan, held by three echoes', () => {
+    const sim = new Sim(level('3-5'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(5, 4);
+    sim.stopRecording();
+    sim.startRecording();
+    expect(rideFan(bot, -3.5, 0, 4.7)).toBe(true);
+    bot.walk(-6.4, 0);
+    sim.stopRecording();
+    sim.startRecording();
+    bot.walk(6.5, -2);
+    bot.run(600, () => IDLE, (s) => s.doors[0]!.open > 0.99);
+    bot.walk(12, -2, { max: 600 });
+    sim.stopRecording();
+    expect(sim.echoCount).toBe(3);
+    expect(rideFan(bot, -4, -9.1, 9.2)).toBe(true);
+    bot.walk(-4, -15, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('3-5 回聲交響: the far plate cannot be reached with the door shut', () => {
+    const sim = new Sim(level('3-5'));
+    const bot = new Bot(sim);
+    bot.walk(6.5, -2);
+    bot.walk(12, -2, { max: 400, jump: Bot.fullJumps(() => true) });
+    expect(sim.snapshot().plates[2]).toBe(false);
+    sim.dispose();
+  });
+});
+
 describe('Robustness', () => {
   it('survives 6000 ticks of random input with echoes on every level (no NaN, no throw)', () => {
     let seed = 12345;

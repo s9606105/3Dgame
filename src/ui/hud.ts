@@ -1,0 +1,109 @@
+/**
+ * MODULE: ui/hud
+ * Purpose: DOM overlay: level title and hint, echo slots, recording ring, banners, screens.
+ * Use case: hud.update(snapshot) each frame; it only touches the DOM when values change.
+ */
+
+import { ISLAND_NAMES, LEVELS, type LevelDef } from '../sim/levels';
+import type { Snapshot } from '../sim/types';
+
+const $ = <T extends HTMLElement>(id: string) => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`#${id} missing`);
+  return el as T;
+};
+
+const RING = 119.4;
+
+export class Hud {
+  private readonly root = $('hud');
+  private readonly title = $('hud-title');
+  private readonly island = $('hud-island');
+  private readonly hint = $('hud-hint');
+  private readonly slots = $('echo-slots');
+  private readonly ring = document.getElementById('rec-ring') as unknown as SVGCircleElement;
+  private readonly recLabel = $('rec-label');
+  private readonly vignette = $('rec-vignette');
+  private readonly flashEl = $('flash');
+  private readonly bannerEl = $('banner');
+  private readonly tech = $('tech');
+  private bannerTimer = 0;
+  private lastKey = '';
+
+  show(): void {
+    this.root.hidden = false;
+  }
+
+  private touch = false;
+
+  setTouch(on: boolean): void {
+    if (this.touch === on) return;
+    this.touch = on;
+    this.lastKey = '';
+  }
+
+  setLevel(def: LevelDef, _index: number, _total: number): void {
+    const inIsland = LEVELS.filter((l) => l.island === def.island);
+    const pos = inIsland.findIndex((l) => l.id === def.id) + 1;
+    this.island.textContent = `${ISLAND_NAMES[def.island] ?? ''} · ${pos} / ${inIsland.length}`;
+    this.title.textContent = def.name;
+    this.hint.textContent = def.hint;
+    this.lastKey = '';
+  }
+
+  setTech(text: string): void {
+    this.tech.textContent = text;
+  }
+
+  /**
+   * Syncs echo slots and recording state. Cheap when nothing changed.
+   * @param {Snapshot} s
+   * @param {number} maxEchoes
+   */
+  update(s: Snapshot, maxEchoes: number): void {
+    const rec = s.recording;
+    const key = `${s.echoes.length}/${maxEchoes}/${rec ? Math.ceil(rec.secondsLeft * 10) : '-'}`;
+    if (key === this.lastKey) return;
+    this.lastKey = key;
+
+    if (this.slots.childElementCount !== maxEchoes) {
+      this.slots.replaceChildren(
+        ...Array.from({ length: maxEchoes }, () => {
+          const d = document.createElement('div');
+          d.className = 'slot';
+          return d;
+        }),
+      );
+    }
+    [...this.slots.children].forEach((c, i) => c.classList.toggle('used', i < s.echoes.length));
+
+    this.vignette.classList.toggle('on', rec !== null);
+    if (rec) {
+      this.ring.style.strokeDashoffset = String(RING * rec.progress);
+      this.recLabel.textContent = `錄製中 ${rec.secondsLeft.toFixed(1)} 秒`;
+    } else {
+      this.ring.style.strokeDashoffset = String(RING);
+      this.recLabel.textContent =
+        s.echoes.length >= maxEchoes
+          ? this.touch
+            ? '回聲已滿：可按「刪除」'
+            : '回聲已滿：X 刪除、F 回溯'
+          : this.touch
+            ? '按「錄」錄製回聲'
+            : '按 R 錄製回聲';
+    }
+  }
+
+  banner(text: string, ms = 1400): void {
+    this.bannerEl.textContent = text;
+    this.bannerEl.classList.add('show');
+    window.clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('show'), ms);
+  }
+
+  flash(): void {
+    this.flashEl.classList.remove('go');
+    void this.flashEl.offsetWidth; // restart the CSS animation
+    this.flashEl.classList.add('go');
+  }
+}

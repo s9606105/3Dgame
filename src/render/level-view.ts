@@ -1,0 +1,431 @@
+/**
+ * MODULE: render/level-view
+ * Purpose: Builds the visible world for a LevelDef and syncs it to simulation snapshots.
+ * Use case: new LevelView(stage, level); view.update(prev, curr, alpha, time) every frame.
+ *
+ * Purely visual: nothing here feeds back into the simulation. Decorations are placed with a
+ * seeded RNG so a level always looks the same.
+ */
+
+import * as THREE from 'three/webgpu';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { LevelDef } from '../sim/levels';
+import type { Snapshot } from '../sim/types';
+import { type Actor, makeActor } from './actors';
+import { PALETTE, type Stage } from './stage';
+
+/** mulberry32: tiny deterministic PRNG for decoration placement. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+function lerpAngle(a: number, b: number, t: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+const std = (hex: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85, ...extra });
+
+export class LevelView {
+  readonly player: Actor;
+  private readonly echoes: Actor[] = [];
+  private readonly boxes: THREE.Object3D[] = [];
+  private readonly doors: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
+  private readonly platforms: THREE.Object3D[] = [];
+  private readonly plates: { pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; glow: number }[] = [];
+  private readonly pads: { top: THREE.Object3D; arrows: THREE.Object3D; squash: number }[] = [];
+  private readonly goal: THREE.Group;
+  private readonly clouds: THREE.Object3D[] = [];
+  /** Static meshes the camera should not clip through. */
+  readonly cameraBlockers: THREE.Object3D[] = [];
+
+  constructor(
+    private readonly stage: Stage,
+    private readonly def: LevelDef,
+  ) {
+    const root = stage.level;
+    const rand = rng(hashString(def.id));
+
+    for (const b of def.blocks) this.buildBlock(root, b, rand);
+    this.buildBackdrop(root, rand);
+
+    def.plates.forEach((p) => {
+      const base = new THREE.Mesh(new RoundedBoxGeometry(p.half.x * 2 + 0.2, 0.14, p.half.z * 2 + 0.2, 2, 0.05), std(0x6f6680));
+      base.position.set(p.pos.x, p.pos.y + 0.02, p.pos.z);
+      base.receiveShadow = true;
+      const hex = PALETTE.links[p.link % PALETTE.links.length]!;
+      const mat = std(hex, { emissive: hex, emissiveIntensity: 0.25, roughness: 0.4 });
+      const pad = new THREE.Mesh(new RoundedBoxGeometry(p.half.x * 2 - 0.1, 0.12, p.half.z * 2 - 0.1, 2, 0.04), mat);
+      pad.position.set(p.pos.x, p.pos.y + 0.08, p.pos.z);
+      pad.receiveShadow = true;
+      root.add(base, pad);
+      this.plates.push({ pad, mat, glow: 0 });
+    });
+
+    for (const d of def.doors) {
+      const hex = PALETTE.links[d.link % PALETTE.links.length]!;
+      const mat = std(hex, {
+        emissive: hex,
+        emissiveIntensity: 0.7,
+        transparent: true,
+        opacity: 0.78,
+        roughness: 0.15,
+        metalness: 0.1,
+      });
+      const mesh = new THREE.Mesh(new RoundedBoxGeometry(d.size.x, d.size.y, d.size.z, 2, 0.08), mat);
+      mesh.position.set(d.center.x, d.center.y, d.center.z);
+      mesh.castShadow = true;
+      // Rune band across the door, reads as "locked by the plate of this colour".
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(d.size.x * 0.7, 0.12, d.size.z + 0.04),
+        std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1.6 }),
+      );
+      band.position.y = 0.35;
+      mesh.add(band);
+      root.add(mesh);
+      this.doors.push({ mesh, mat });
+    }
+
+    for (const p of def.platforms) {
+      const hex = PALETTE.links[p.link % PALETTE.links.length]!;
+      const g = new THREE.Group();
+      const slab = new THREE.Mesh(new RoundedBoxGeometry(p.size.x, p.size.y, p.size.z, 2, 0.1), std(PALETTE.stone));
+      slab.castShadow = true;
+      slab.receiveShadow = true;
+      const rim = new THREE.Mesh(
+        new THREE.BoxGeometry(p.size.x + 0.06, 0.08, p.size.z + 0.06),
+        std(hex, { emissive: hex, emissiveIntensity: 1.4 }),
+      );
+      rim.position.y = -p.size.y / 2 + 0.06;
+      const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 6), std(hex, { emissive: hex, emissiveIntensity: 0.9, flatShading: true }));
+      crystal.rotation.x = Math.PI;
+      crystal.position.y = -p.size.y / 2 - 0.65;
+      g.add(slab, rim, crystal);
+      g.position.set(p.from.x, p.from.y, p.from.z);
+      root.add(g);
+      this.platforms.push(g);
+    }
+
+    for (const b of def.boxes) {
+      const g = new THREE.Group();
+      const crate = new THREE.Mesh(new RoundedBoxGeometry(b.size, b.size, b.size, 2, 0.06), std(PALETTE.wood));
+      crate.castShadow = true;
+      crate.receiveShadow = true;
+      g.add(crate);
+      const strapMat = std(0x8a5a35);
+      for (const r of [0, Math.PI / 2]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(b.size + 0.02, b.size * 0.16, b.size + 0.02), strapMat);
+        strap.rotation.y = r;
+        g.add(strap);
+      }
+      g.position.set(b.center.x, b.center.y, b.center.z);
+      root.add(g);
+      this.boxes.push(g);
+    }
+
+    for (const pd of def.pads) {
+      const g = new THREE.Group();
+      g.position.set(pd.pos.x, pd.pos.y, pd.pos.z);
+      const w = pd.half.x * 2;
+      const d = pd.half.z * 2;
+      const base = new THREE.Mesh(new RoundedBoxGeometry(w + 0.2, 0.16, d + 0.2, 2, 0.06), std(0x5a5170));
+      base.position.y = 0.03;
+      base.receiveShadow = true;
+      const spring = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.28, Math.min(w, d) * 0.28, 0.18, 16), std(0xd8d2e8, { metalness: 0.4, roughness: 0.3 }));
+      spring.position.y = 0.16;
+      const top = new THREE.Group();
+      const disc = new THREE.Mesh(
+        new RoundedBoxGeometry(w - 0.1, 0.1, d - 0.1, 2, 0.04),
+        std(0x5df2a0, { emissive: 0x5df2a0, emissiveIntensity: 0.6, roughness: 0.35 }),
+      );
+      top.add(disc);
+      top.position.y = 0.27;
+      const arrows = new THREE.Group();
+      const chev = std(0xffffff, { emissive: 0xc8ffe0, emissiveIntensity: 1.8 });
+      for (let k = 0; k < 3; k++) {
+        const a = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.22, 4), chev);
+        a.position.y = 0.55 + k * 0.42;
+        a.rotation.y = Math.PI / 4;
+        arrows.add(a);
+      }
+      g.add(base, spring, top, arrows);
+      root.add(g);
+      this.pads.push({ top, arrows, squash: 0 });
+    }
+
+    this.goal = this.buildGoal(root);
+
+    this.player = makeActor('player');
+    root.add(this.player.root);
+  }
+
+  private buildBlock(root: THREE.Group, b: LevelDef['blocks'][number], rand: () => number): void {
+    const { center: c, size: s } = b;
+    const top = c.y + s.y / 2;
+    const isStone = b.style === 'stone';
+    const body = new THREE.Mesh(
+      new RoundedBoxGeometry(s.x, s.y, s.z, 2, 0.18),
+      std(isStone ? PALETTE.stone : PALETTE.earth, { flatShading: false }),
+    );
+    body.position.set(c.x, c.y, c.z);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    root.add(body);
+    this.cameraBlockers.push(body);
+
+    const grass = new THREE.Mesh(new RoundedBoxGeometry(s.x + 0.12, 0.3, s.z + 0.12, 2, 0.12), std(PALETTE.grass));
+    grass.position.set(c.x, top - 0.13, c.z);
+    grass.receiveShadow = true;
+    root.add(grass);
+
+    // Hanging rock mass under the island.
+    const rockMat = std(PALETTE.rock, { flatShading: true });
+    const big = Math.min(s.x, s.z);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(big * 0.5, big * 0.9 + 1.5, 7), rockMat);
+    cone.rotation.x = Math.PI;
+    cone.position.set(c.x, c.y - s.y / 2 - (big * 0.9 + 1.5) / 2 + 0.2, c.z);
+    cone.scale.set(s.x / big, 1, s.z / big);
+    root.add(cone);
+    const n = Math.max(2, Math.round((s.x * s.z) / 25));
+    for (let i = 0; i < n; i++) {
+      const r = 0.4 + rand() * big * 0.22;
+      const h = r * (2 + rand() * 2);
+      const k = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), rockMat);
+      k.rotation.x = Math.PI;
+      k.position.set(
+        c.x + (rand() - 0.5) * (s.x - r * 2),
+        c.y - s.y / 2 - h / 2 + 0.1,
+        c.z + (rand() - 0.5) * (s.z - r * 2),
+      );
+      root.add(k);
+    }
+
+    // Tufts and flowers along the edges, away from the walking line and the plates.
+    const tuftMat = std(PALETTE.grassDark, { flatShading: true });
+    const flowerHexes = [0xffffff, 0xffd36b, 0xff8fb8, 0xa8b6ff];
+    const count = Math.round((s.x * s.z) / 4);
+    for (let i = 0; i < count; i++) {
+      const x = c.x + (rand() - 0.5) * (s.x - 0.4);
+      const z = c.z + (rand() - 0.5) * (s.z - 0.4);
+      if (Math.abs(x) < 2) continue;
+      const near = (p: { pos: { x: number; z: number }; half: { x: number; z: number } }) =>
+        Math.abs(p.pos.x - x) < p.half.x + 0.4 && Math.abs(p.pos.z - z) < p.half.z + 0.4;
+      if (this.def.plates.some(near) || this.def.pads.some(near)) continue;
+      if (rand() < 0.75) {
+        const t = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28 + rand() * 0.2, 4), tuftMat);
+        t.position.set(x, top + 0.1, z);
+        t.rotation.z = (rand() - 0.5) * 0.4;
+        root.add(t);
+      } else {
+        const fm = std(flowerHexes[Math.floor(rand() * flowerHexes.length)]!, { roughness: 0.6 });
+        const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), fm);
+        f.position.set(x, top + 0.07, z);
+        root.add(f);
+      }
+    }
+  }
+
+  private buildBackdrop(root: THREE.Group, rand: () => number): void {
+    // Distant islands with little trees: depth and scale without gameplay cost.
+    const rockMat = std(PALETTE.rock, { flatShading: true });
+    const grassMat = std(PALETTE.grass);
+    const leafMat = std(0x5fae5a, { flatShading: true });
+    const trunkMat = std(0x8a6043);
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + rand() * 0.3;
+      const dist = 55 + rand() * 45;
+      const r = 3 + rand() * 6;
+      const x = Math.sin(a) * dist;
+      const z = Math.cos(a) * dist - 10;
+      const y = -12 + rand() * 22;
+      const g = new THREE.Group();
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.92, 0.8, 9), grassMat);
+      const under = new THREE.Mesh(new THREE.ConeGeometry(r * 0.95, r * 2.2, 8), rockMat);
+      under.rotation.x = Math.PI;
+      under.position.y = -r * 1.1 - 0.3;
+      g.add(top, under);
+      const trees = 1 + Math.floor(rand() * 3);
+      for (let t = 0; t < trees; t++) {
+        const tx = (rand() - 0.5) * r;
+        const tz = (rand() - 0.5) * r;
+        const h = 1.5 + rand() * 1.5;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, h, 6), trunkMat);
+        trunk.position.set(tx, 0.4 + h / 2, tz);
+        const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 + rand() * 0.6, 0), leafMat);
+        leaves.position.set(tx, 0.4 + h + 0.5, tz);
+        g.add(trunk, leaves);
+      }
+      g.position.set(x, y, z);
+      g.rotation.y = rand() * Math.PI;
+      root.add(g);
+    }
+
+    const cloudMat = std(0xffffff, { roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.05 });
+    const puff = new THREE.IcosahedronGeometry(1, 1);
+    for (let i = 0; i < 14; i++) {
+      const g = new THREE.Group();
+      const parts = 3 + Math.floor(rand() * 4);
+      for (let k = 0; k < parts; k++) {
+        const m = new THREE.Mesh(puff, cloudMat);
+        const sc = 1.2 + rand() * 1.8;
+        m.scale.set(sc * 1.3, sc * 0.8, sc);
+        m.position.set(k * 1.6 - parts * 0.8, rand() * 0.8, (rand() - 0.5) * 1.5);
+        g.add(m);
+      }
+      g.position.set((rand() - 0.5) * 160, -16 + rand() * 40, -100 + rand() * 150);
+      if (Math.abs(g.position.x) < 14 && g.position.y > -6 && g.position.y < 8) g.position.y -= 18;
+      root.add(g);
+      this.clouds.push(g);
+    }
+  }
+
+  private buildGoal(root: THREE.Group): THREE.Group {
+    const g = new THREE.Group();
+    const gold = 0xffd27a;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.09, 12, 48),
+      std(gold, { emissive: gold, emissiveIntensity: 2.2, metalness: 0.3, roughness: 0.3 }),
+    );
+    const inner = new THREE.Mesh(
+      new THREE.CircleGeometry(0.86, 40),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff4da,
+        emissive: 0xffe2a8,
+        emissiveIntensity: 0.9,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.2, 24), std(PALETTE.stone));
+    base.position.y = -0.95;
+    base.receiveShadow = true;
+    g.add(ring, inner, base);
+    const light = new THREE.PointLight(gold, 6, 8, 2);
+    g.add(light);
+    g.position.set(this.def.goal.x, this.def.goal.y + 1.05, this.def.goal.z);
+    root.add(g);
+    return g;
+  }
+
+  /** Plays the squash animation on the pad nearest to a point. */
+  bouncePad(x: number, z: number): void {
+    let best = -1;
+    let bd = Infinity;
+    this.def.pads.forEach((p, i) => {
+      const d = (p.pos.x - x) ** 2 + (p.pos.z - z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    const pd = this.pads[best];
+    if (pd) pd.squash = 1;
+  }
+
+  /** World position of the goal ring centre (for particles). */
+  goalPosition(): THREE.Vector3 {
+    return this.goal.position;
+  }
+
+  /**
+   * Interpolates every dynamic object between two sim snapshots.
+   * @param {Snapshot} prev
+   * @param {Snapshot} curr
+   * @param {number} alpha 0..1 position between prev and curr.
+   * @param {number} time Seconds since start, for idle animation.
+   * Time: O(entities) / Space: O(1) amortised
+   */
+  update(prev: Snapshot, curr: Snapshot, alpha: number, time: number, dt: number): void {
+    // Never interpolate across a rewind: everything teleports back to the start.
+    const a = prev.epoch === curr.epoch ? alpha : 1;
+    const P = prev.epoch === curr.epoch ? prev : curr;
+
+    const pp = P.player;
+    const cp = curr.player;
+    this.player.pose(
+      lerp(pp.x, cp.x, a),
+      lerp(pp.y, cp.y, a),
+      lerp(pp.z, cp.z, a),
+      lerpAngle(pp.yaw, cp.yaw, a),
+      cp.speed,
+      cp.vy,
+      cp.grounded,
+      time,
+    );
+
+    while (this.echoes.length < curr.echoes.length) {
+      const e = makeActor('echo');
+      this.stage.level.add(e.root);
+      this.echoes.push(e);
+    }
+    this.echoes.forEach((e, i) => {
+      const c = curr.echoes[i];
+      e.root.visible = c !== undefined;
+      if (!c) return;
+      const p = P.echoes[i] ?? c;
+      e.pose(lerp(p.x, c.x, a), lerp(p.y, c.y, a), lerp(p.z, c.z, a), lerpAngle(p.yaw, c.yaw, a), c.speed, 0, c.grounded, time + i);
+      e.setDim(c.playing ? 1 : 0.55 + Math.sin(time * 2.5 + i) * 0.08);
+    });
+
+    curr.boxes.forEach((c, i) => {
+      const p = P.boxes[i] ?? c;
+      this.boxes[i]?.position.set(lerp(p.x, c.x, a), lerp(p.y, c.y, a), lerp(p.z, c.z, a));
+    });
+    curr.platforms.forEach((c, i) => {
+      const p = P.platforms[i] ?? c;
+      const g = this.platforms[i];
+      if (g) g.position.set(lerp(p.x, c.x, a), lerp(p.y, c.y, a) + Math.sin(time * 1.6 + i) * 0.0, lerp(p.z, c.z, a));
+    });
+    curr.doors.forEach((c, i) => {
+      const p = P.doors[i] ?? c;
+      const d = this.doors[i];
+      if (!d) return;
+      d.mesh.position.y = lerp(p.y, c.y, a);
+      d.mat.emissiveIntensity = 0.7 + Math.sin(time * 3) * 0.15 + c.open * 0.8;
+    });
+    curr.plates.forEach((pressed, i) => {
+      const pl = this.plates[i];
+      if (!pl) return;
+      pl.glow += ((pressed ? 1 : 0) - pl.glow) * Math.min(1, dt * 10);
+      pl.mat.emissiveIntensity = 0.25 + pl.glow * 2.2;
+      pl.pad.position.y = this.def.plates[i]!.pos.y + 0.08 - pl.glow * 0.05;
+    });
+
+    for (let i = 0; i < this.pads.length; i++) {
+      const pd = this.pads[i]!;
+      pd.squash = Math.max(0, pd.squash - dt * 3);
+      pd.top.position.y = 0.27 - Math.sin(pd.squash * Math.PI) * 0.12;
+      pd.arrows.children.forEach((a, k) => {
+        a.position.y = 0.55 + ((k * 0.42 + time * 0.9) % 1.26);
+        a.scale.setScalar(1 - ((k * 0.42 + time * 0.9) % 1.26) / 1.6);
+      });
+    }
+
+    this.goal.rotation.y = time * 0.8;
+    this.goal.position.y = this.def.goal.y + 1.05 + Math.sin(time * 1.7) * 0.08;
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i]!;
+      c.position.x += dt * (0.4 + (i % 3) * 0.15);
+      if (c.position.x > 90) c.position.x = -90;
+    }
+  }
+}
+
+function hashString(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}

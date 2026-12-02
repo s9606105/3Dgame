@@ -39,7 +39,11 @@ export class Stage {
   private readonly pipeline: THREE.RenderPipeline;
   readonly backend: 'WebGPU' | 'WebGL2';
 
-  private constructor(readonly canvas: HTMLCanvasElement, renderer: THREE.WebGPURenderer) {
+  private constructor(
+    readonly canvas: HTMLCanvasElement,
+    renderer: THREE.WebGPURenderer,
+    readonly quality: 'high' | 'low',
+  ) {
     this.renderer = renderer;
     const isWebGPU = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
     this.backend = isWebGPU ? 'WebGPU' : 'WebGL2';
@@ -53,7 +57,7 @@ export class Stage {
     this.scene.add(hemi);
     const sun = new THREE.DirectionalLight(PALETTE.sun, 2.6);
     sun.position.set(-14, 22, 10);
-    sun.castShadow = true;
+    sun.castShadow = quality === 'high';
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
     sc.left = -22;
@@ -70,13 +74,18 @@ export class Stage {
     this.scene.add(makeSky(sun.position.clone().normalize()));
 
     // Selective bloom: only what writes `emissive` glows (cores, plates, doors, the goal).
+    // `?quality=low` skips bloom and shadows: for weak GPUs and software renderers (CI).
     const scenePass = pass(this.scene, this.camera);
-    scenePass.setMRT(mrt({ output, emissive }));
-    const colorTex = scenePass.getTextureNode('output');
-    const emissiveTex = scenePass.getTextureNode('emissive');
-    const glow = bloom(emissiveTex, 1.1, 0.45, 0);
     this.pipeline = new THREE.RenderPipeline(renderer);
-    this.pipeline.outputNode = colorTex.add(glow);
+    if (quality === 'high') {
+      scenePass.setMRT(mrt({ output, emissive }));
+      const colorTex = scenePass.getTextureNode('output');
+      const emissiveTex = scenePass.getTextureNode('emissive');
+      const glow = bloom(emissiveTex, 1.1, 0.45, 0);
+      this.pipeline.outputNode = colorTex.add(glow);
+    } else {
+      this.pipeline.outputNode = scenePass;
+    }
   }
 
   /**
@@ -85,15 +94,17 @@ export class Stage {
    * @return {Promise<Stage>}
    */
   static async create(canvas: HTMLCanvasElement): Promise<Stage> {
-    const forceWebGL = new URLSearchParams(location.search).has('webgl');
+    const params = new URLSearchParams(location.search);
+    const forceWebGL = params.has('webgl');
+    const quality = params.get('quality') === 'low' ? 'low' : 'high';
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(quality === 'low' ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = quality === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     await renderer.init();
-    const stage = new Stage(canvas, renderer);
+    const stage = new Stage(canvas, renderer, quality);
     stage.resize();
     return stage;
   }

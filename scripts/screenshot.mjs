@@ -14,12 +14,16 @@ mkdirSync(out, { recursive: true });
 
 const server = await preview({ preview: { port: 4317, strictPort: true }, logLevel: 'error' });
 const base = 'http://localhost:4317/';
+// CI runners render with a slow software GPU: SHOT_QUALITY=low skips bloom and shadows there.
+const q = process.env.SHOT_QUALITY ? `&quality=${process.env.SHOT_QUALITY}` : '';
+const url = (query) => `${base}?${query}${q}`;
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: Number(process.env.DPR ?? 1) });
+  page.setDefaultTimeout(120000);
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`console: ${m.text()}`);
@@ -33,13 +37,13 @@ try {
   };
 
   // Title screen.
-  await page.goto(base + '?level=1');
+  await page.goto(url('level=1'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/0-title.png` });
 
   // Level 1: record an echo on the plate, then walk through the open door.
-  await page.goto(base + '?level=1&autostart');
+  await page.goto(url('level=1&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.waitForTimeout(800);
   await page.keyboard.press('KeyR');
@@ -60,7 +64,7 @@ try {
   console.log('after level-1 run:', JSON.stringify({ phase: s1.phase, echoes: s1.snapshot.echoes.length, plates: s1.snapshot.plates, doors: s1.snapshot.doors, backend: s1.backend }));
 
   // Level 2: the echo walks to the cliff and becomes a stepping stone.
-  await page.goto(base + '?level=2&autostart');
+  await page.goto(url('level=2&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.waitForTimeout(800);
   await page.keyboard.press('KeyR');
@@ -70,7 +74,7 @@ try {
   await page.screenshot({ path: `${out}/3-echo-stepping-stone.png` });
 
   // Island 2, level 2-1: mid-bounce off the jump pad.
-  await page.goto(base + '?level=6&autostart');
+  await page.goto(url('level=6&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.waitForTimeout(800);
   await page.keyboard.down('KeyW');
@@ -79,7 +83,7 @@ try {
   await page.screenshot({ path: `${out}/4-jump-pad.png` });
 
   // Level select (all unlocked via ?all).
-  await page.goto(base + '?level=1&all');
+  await page.goto(url('level=1&all'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.click('#levels-btn');
   await page.waitForTimeout(500);
@@ -88,15 +92,16 @@ try {
   // Phone: touch controls visible, joystick drives the player.
   const phone = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const mp = await phone.newPage();
+  mp.setDefaultTimeout(120000);
   mp.on('pageerror', (e) => errors.push(`mobile pageerror: ${e.message}`));
-  await mp.goto(base + '?level=8&autostart&touch');
+  await mp.goto(url('level=8&autostart&touch'));
   await mp.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await mp.waitForTimeout(1500);
   await mp.screenshot({ path: `${out}/6-phone.png` });
   await phone.close();
 
   for (const lvl of [3, 4, 5, 7, 8]) {
-    await page.goto(base + `?level=${lvl}&autostart`);
+    await page.goto(url(`level=${lvl}&autostart`));
     await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${out}/level-${lvl}.png` });

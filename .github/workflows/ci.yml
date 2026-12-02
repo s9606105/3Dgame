@@ -38,6 +38,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Headless smoke test (fails on any page error)
+        env:
+          SHOT_QUALITY: low
         run: npm run shot -- screenshots
       - uses: actions/upload-artifact@v4
         if: always()

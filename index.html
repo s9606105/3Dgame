@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#4f86d9" />
+    <meta name="description" content="回聲島 Echo Isles：錄下自己的 8 秒，讓回聲與你合作解謎的 3D 物理解謎遊戲。" />
+    <title>回聲島 Echo Isles</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="rec-vignette" aria-hidden="true"></div>
+    <div id="flash" aria-hidden="true"></div>
+
+    <div id="hud" hidden>
+      <header id="hud-top">
+        <div id="hud-island">第一座島</div>
+        <h1 id="hud-title"></h1>
+        <p id="hud-hint"></p>
+      </header>
+
+      <div id="hud-echo">
+        <div id="echo-slots"></div>
+        <div id="rec-state">
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <circle cx="22" cy="22" r="19" class="ring-bg" />
+            <circle cx="22" cy="22" r="19" class="ring-fg" id="rec-ring" />
+          </svg>
+          <span id="rec-label">按 R 錄製回聲</span>
+        </div>
+      </div>
+
+      <aside id="hud-keys">
+        <div><kbd>WASD</kbd> 移動　<kbd>空白</kbd> 跳躍　<kbd>滑鼠</kbd> / <kbd>Q</kbd><kbd>E</kbd> 轉鏡頭</div>
+        <div><kbd>R</kbd> 錄製 / 停止　<kbd>F</kbd> 回溯　<kbd>X</kbd> 刪除回聲　<kbd>K</kbd> 重來　<kbd>M</kbd> 靜音</div>
+      </aside>
+
+      <div id="banner" role="status" aria-live="polite"></div>
+      <div id="tech"></div>
+    </div>
+
+    <section id="title-screen" class="screen">
+      <div class="card">
+        <p class="kicker">ECHO ISLES</p>
+        <h2>回聲島</h2>
+        <p class="lead">錄下自己的 8 秒，讓過去的你成為現在的你最好的夥伴。</p>
+        <button id="start-btn" type="button">開始遊戲</button>
+        <ul class="how">
+          <li><b>R</b> 開始錄製：世界回到起點，你的動作會被記錄 8 秒。</li>
+          <li>錄完後回聲會重播你的動作，可以替你踩住壓力板，或讓你踩著它跳高。</li>
+          <li><b>F</b> 回溯到起點，回聲一起重來。<b>X</b> 刪除上一個回聲。</li>
+        </ul>
+        <p class="note">支援鍵盤滑鼠與手把。觸控操作在後續版本加入。</p>
+      </div>
+    </section>
+
+    <section id="complete-screen" class="screen" hidden>
+      <div class="card">
+        <p class="kicker" id="complete-kicker">通關</p>
+        <h2 id="complete-title"></h2>
+        <p class="lead" id="complete-stats"></p>
+        <button id="next-btn" type="button">下一關</button>
+      </div>
+    </section>
+
+    <section id="error-screen" class="screen" hidden>
+      <div class="card">
+        <h2>無法啟動</h2>
+        <p class="lead" id="error-text"></p>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

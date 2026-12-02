@@ -1,0 +1,85 @@
+/**
+ * MODULE: sim/types
+ * Purpose: Plain data types shared by the simulation, renderer and tests.
+ * Use case: Anything that crosses the sim → render boundary must be declared here,
+ *           so the simulation never has to import Three.js.
+ */
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** One tick of player intent, already converted to world space by the input layer. */
+export interface InputFrame {
+  /** World-space desired direction, length ≤ 1. */
+  moveX: number;
+  moveZ: number;
+  /** Jump button held this tick (edge detection happens inside the sim). */
+  jump: boolean;
+}
+
+export const NO_INPUT: Readonly<InputFrame> = Object.freeze({ moveX: 0, moveZ: 0, jump: false });
+
+export type SimEventType =
+  | 'jump'
+  | 'land'
+  | 'platePress'
+  | 'plateRelease'
+  | 'doorOpen'
+  | 'doorClose'
+  | 'recordStart'
+  | 'recordEnd'
+  | 'recordCancel'
+  | 'rewind'
+  | 'echoFull'
+  | 'echoDelete'
+  | 'fall'
+  | 'complete';
+
+export interface SimEvent {
+  type: SimEventType;
+  /** World position the event happened at (for spatial audio / particles). */
+  at?: Vec3;
+  /** Plate / door index, when relevant. */
+  index?: number;
+}
+
+export interface ActorPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Horizontal speed in m/s, drives walk animation. */
+  speed: number;
+  grounded: boolean;
+}
+
+export interface EchoView extends ActorPose {
+  /** True while the echo is still replaying its recording, false once frozen. */
+  playing: boolean;
+  /** 0..1 progress through its recording. */
+  progress: number;
+}
+
+export interface BodyView {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Everything the renderer needs for one tick. Plain data, safe to keep two of. */
+export interface Snapshot {
+  tick: number;
+  /** Increments on every rewind: the renderer must not interpolate across epochs. */
+  epoch: number;
+  player: ActorPose & { vy: number };
+  echoes: EchoView[];
+  boxes: BodyView[];
+  doors: { y: number; open: number }[];
+  platforms: BodyView[];
+  plates: boolean[];
+  recording: { progress: number; secondsLeft: number } | null;
+  status: 'playing' | 'complete';
+}

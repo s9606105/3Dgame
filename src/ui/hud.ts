@@ -4,7 +4,7 @@
  * Use case: hud.update(snapshot) each frame; it only touches the DOM when values change.
  */
 
-import type { LevelDef } from '../sim/levels';
+import { ISLAND_NAMES, LEVELS, type LevelDef } from '../sim/levels';
 import type { Snapshot } from '../sim/types';
 
 const $ = <T extends HTMLElement>(id: string) => {
@@ -34,8 +34,18 @@ export class Hud {
     this.root.hidden = false;
   }
 
-  setLevel(def: LevelDef, index: number, total: number): void {
-    this.island.textContent = `第一座島 · ${index + 1} / ${total}`;
+  private touch = false;
+
+  setTouch(on: boolean): void {
+    if (this.touch === on) return;
+    this.touch = on;
+    this.lastKey = '';
+  }
+
+  setLevel(def: LevelDef, _index: number, _total: number): void {
+    const inIsland = LEVELS.filter((l) => l.island === def.island);
+    const pos = inIsland.findIndex((l) => l.id === def.id) + 1;
+    this.island.textContent = `${ISLAND_NAMES[def.island] ?? ''} · ${pos} / ${inIsland.length}`;
     this.title.textContent = def.name;
     this.hint.textContent = def.hint;
     this.lastKey = '';
@@ -74,7 +84,13 @@ export class Hud {
     } else {
       this.ring.style.strokeDashoffset = String(RING);
       this.recLabel.textContent =
-        s.echoes.length >= maxEchoes ? '回聲已滿：X 刪除、F 回溯' : '按 R 錄製回聲';
+        s.echoes.length >= maxEchoes
+          ? this.touch
+            ? '回聲已滿：可按「刪除」'
+            : '回聲已滿：X 刪除、F 回溯'
+          : this.touch
+            ? '按「錄」錄製回聲'
+            : '按 R 錄製回聲';
     }
   }
 

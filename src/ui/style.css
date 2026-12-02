@@ -346,3 +346,239 @@ kbd {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- touch */
+
+body.touch #view {
+  touch-action: none;
+}
+
+body.touch #hud-keys {
+  display: none;
+}
+
+body.touch #hud-echo {
+  top: 16px;
+  bottom: auto;
+  left: auto;
+  right: 16px;
+  transform: none;
+  padding: 8px 14px;
+}
+
+body.touch #hud-hint {
+  font-size: 12px;
+  padding: 8px 12px;
+}
+
+@media (max-height: 480px) {
+  #hud-top {
+    top: 10px;
+    left: 14px;
+    max-width: min(420px, 52vw);
+  }
+  #hud-title {
+    font-size: 20px;
+    margin-bottom: 4px;
+  }
+}
+
+.touch-ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-ui[hidden],
+.screen:not([hidden]) ~ .touch-ui {
+  display: none;
+}
+
+.stick-base {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  background: rgba(30, 26, 54, 0.25);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.stick-base.active {
+  opacity: 1;
+}
+
+.stick-knob {
+  position: absolute;
+  left: 32px;
+  top: 32px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 10px rgba(30, 20, 60, 0.35);
+}
+
+.touch-buttons {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 64px 84px;
+  grid-template-rows: 56px 56px 84px;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.tbtn {
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  background: rgba(30, 26, 54, 0.38);
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
+  touch-action: none;
+}
+
+.tbtn.down {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.btn-jump {
+  grid-column: 2;
+  grid-row: 3;
+  font-size: 20px;
+  background: rgba(255, 159, 67, 0.55);
+}
+
+.btn-rec {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+  height: 64px;
+  background: rgba(255, 93, 122, 0.55);
+}
+
+.btn-rewind {
+  grid-column: 2;
+  grid-row: 2;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.btn-del {
+  grid-column: 2;
+  grid-row: 1;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+/* ---------------------------------------------------------------- menus */
+
+.actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.card button.secondary {
+  background: #fff;
+  color: #6a55b8;
+  border: 2px solid #ddd3f3;
+  box-shadow: none;
+}
+
+.card.wide {
+  width: min(680px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.card h2.small {
+  font-size: 30px;
+}
+
+.island-name {
+  margin: 18px 0 8px;
+  text-align: left;
+  font-weight: 800;
+  color: #4a4362;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.card .level-grid button {
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  border: 2px solid #ece6fa;
+  box-shadow: none;
+  text-align: left;
+  font-size: 15px;
+}
+
+.card .level-grid button .num {
+  display: block;
+  font-size: 11px;
+  color: #8a84a0;
+  font-weight: 600;
+}
+
+.card .level-grid button .meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2fa86b;
+}
+
+.card .level-grid button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.card .level-grid button.current {
+  border-color: #ff9f43;
+}
+
+#levels-close {
+  margin-top: 18px;
+}
+
+#menu-btn {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  pointer-events: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--glass);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+
+body.touch #hud-echo {
+  top: 64px;
+}

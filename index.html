@@ -36,9 +36,10 @@
 
       <aside id="hud-keys">
         <div><kbd>WASD</kbd> 移動　<kbd>空白</kbd> 跳躍　<kbd>滑鼠</kbd> / <kbd>Q</kbd><kbd>E</kbd> 轉鏡頭</div>
-        <div><kbd>R</kbd> 錄製 / 停止　<kbd>F</kbd> 回溯　<kbd>X</kbd> 刪除回聲　<kbd>K</kbd> 重來　<kbd>M</kbd> 靜音</div>
+        <div><kbd>R</kbd> 錄製 / 停止　<kbd>F</kbd> 回溯　<kbd>X</kbd> 刪除回聲　<kbd>K</kbd> 重來　<kbd>L</kbd> 關卡　<kbd>M</kbd> 靜音</div>
       </aside>
 
+      <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
       <div id="banner" role="status" aria-live="polite"></div>
       <div id="tech"></div>
     </div>
@@ -48,13 +49,16 @@
         <p class="kicker">ECHO ISLES</p>
         <h2>回聲島</h2>
         <p class="lead">錄下自己的 8 秒，讓過去的你成為現在的你最好的夥伴。</p>
-        <button id="start-btn" type="button">開始遊戲</button>
+        <div class="actions">
+          <button id="start-btn" type="button">開始遊戲</button>
+          <button id="levels-btn" type="button" class="secondary">選擇關卡</button>
+        </div>
         <ul class="how">
           <li><b>R</b> 開始錄製：世界回到起點，你的動作會被記錄 8 秒。</li>
           <li>錄完後回聲會重播你的動作，可以替你踩住壓力板，或讓你踩著它跳高。</li>
           <li><b>F</b> 回溯到起點，回聲一起重來。<b>X</b> 刪除上一個回聲。</li>
         </ul>
-        <p class="note">支援鍵盤滑鼠與手把。觸控操作在後續版本加入。</p>
+        <p class="note">支援鍵盤滑鼠、手把與觸控（左半邊搖桿、右半邊轉鏡頭）。</p>
       </div>
     </section>
 
@@ -64,6 +68,15 @@
         <h2 id="complete-title"></h2>
         <p class="lead" id="complete-stats"></p>
         <button id="next-btn" type="button">下一關</button>
+      </div>
+    </section>
+
+    <section id="levels-screen" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">LEVELS</p>
+        <h2 class="small">選擇關卡</h2>
+        <div id="level-list"></div>
+        <button id="levels-close" type="button" class="secondary">返回</button>
       </div>
     </section>
 

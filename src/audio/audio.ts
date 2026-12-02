@@ -9,6 +9,7 @@
 
 export type Sfx =
   | 'jump'
+  | 'bounce'
   | 'land'
   | 'recordStart'
   | 'recordEnd'
@@ -61,6 +62,10 @@ export class Audio {
     switch (s) {
       case 'jump':
         this.tone('sine', 380, 720, t, 0.14, 0.18);
+        break;
+      case 'bounce':
+        this.tone('sine', 180, 900, t, 0.35, 0.22);
+        this.tone('triangle', 360, 1400, t + 0.04, 0.3, 0.08);
         break;
       case 'land':
         this.thump(t, 0.12, 0.22);

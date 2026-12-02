@@ -18,11 +18,12 @@ import { LEVELS } from './sim/levels';
 import { DT, Sim, initPhysics } from './sim/sim';
 import type { SimEvent, Snapshot } from './sim/types';
 import { Hud } from './ui/hud';
+import { LevelSelect } from './ui/level-select';
+import { Progress } from './ui/progress';
 
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
-const SAVE_KEY = 'echo-isles:unlocked';
 
-type Phase = 'title' | 'playing' | 'complete';
+type Phase = 'title' | 'playing' | 'complete' | 'menu';
 
 class Game {
   private sim!: Sim;
@@ -34,7 +35,6 @@ class Game {
   private acc = 0;
   private time = 0;
   private last = performance.now();
-  private levelStartTime = 0;
   private trailTick = 0;
   private readonly rig: CameraRig;
   private readonly fx = new Fx();
@@ -46,7 +46,18 @@ class Game {
     private readonly input: Input,
     private readonly hud: Hud,
     private readonly audio: Audio,
+    private readonly progress: Progress,
+    private readonly levels: LevelSelect,
   ) {
+    levels.onPick = (i) => {
+      if (this.phase === 'title') this.start();
+      this.phase = 'playing';
+      void this.loadLevel(i);
+    };
+    levels.onClose = () => {
+      if (this.phase === 'title') (document.getElementById('title-screen') as HTMLElement).hidden = false;
+      if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
+    };
     this.rig = new CameraRig(stage.camera);
     stage.scene.add(this.fx.group);
     window.addEventListener('resize', () => stage.resize());
@@ -67,7 +78,6 @@ class Game {
       this.curr = this.sim.snapshot();
       this.prev = this.curr;
       this.acc = 0;
-      this.levelStartTime = this.time;
       this.target.set(def.spawn.x, def.spawn.y, def.spawn.z);
       this.rig.reset(this.target, def.spawnYaw);
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
@@ -80,6 +90,12 @@ class Game {
     } finally {
       this.loading = false;
     }
+  }
+
+  openLevels(): void {
+    if (this.phase === 'playing') this.phase = 'menu';
+    (document.getElementById('title-screen') as HTMLElement).hidden = true;
+    this.levels.open(this.levelIndex);
   }
 
   start(): void {
@@ -148,6 +164,12 @@ class Game {
 
   private handleCommands(cmds: Command[]): void {
     for (const c of cmds) {
+      if (c === 'levels') {
+        if (this.levels.isOpen) this.levels.close();
+        else this.openLevels();
+        continue;
+      }
+      if (this.levels.isOpen) continue;
       if (this.phase === 'title') {
         this.start();
         continue;
@@ -192,6 +214,13 @@ class Game {
       switch (e.type) {
         case 'jump':
           this.audio.play('jump');
+          break;
+        case 'bounce':
+          this.audio.play('bounce');
+          if (at) {
+            this.view.bouncePad(at.x, at.z);
+            this.fx.burst(0x5df2a0, at.x, at.y + 0.3, at.z, 22, 4, 0.7);
+          }
           break;
         case 'land':
           this.audio.play('land');
@@ -249,22 +278,21 @@ class Game {
     const g = this.view.goalPosition();
     this.fx.burst(0xffd27a, g.x, g.y, g.z, 60, 6, 1.4, 1.2);
     this.fx.burst(PALETTE.echo, g.x, g.y, g.z, 30, 4, 1.2, 1);
-    try {
-      const best = Number(localStorage.getItem(SAVE_KEY) ?? '0');
-      localStorage.setItem(SAVE_KEY, String(Math.max(best, this.levelIndex + 1)));
-    } catch {
-      // Storage blocked (private mode): progress just is not remembered.
-    }
-    const last = this.levelIndex === LEVELS.length - 1;
-    const secs = this.time - this.levelStartTime;
+    const def = this.sim.level;
+    const secs = this.curr.tick / 60;
+    const rec = this.progress.record(def.id, secs);
+    const nextDef = LEVELS[this.levelIndex + 1];
+    const last = nextDef === undefined;
+    const islandDone = last || nextDef.island !== def.island;
     const used = this.curr.echoes.length;
     window.setTimeout(() => {
-      (document.getElementById('complete-kicker') as HTMLElement).textContent = last ? '第一座島 完成' : '通關';
-      (document.getElementById('complete-title') as HTMLElement).textContent = this.sim.level.name;
+      const best = rec.improved ? '新紀錄！' : `最佳 ${rec.best.toFixed(1)} 秒`;
+      (document.getElementById('complete-kicker') as HTMLElement).textContent = islandDone ? '島嶼完成' : '通關';
+      (document.getElementById('complete-title') as HTMLElement).textContent = def.name;
       (document.getElementById('complete-stats') as HTMLElement).textContent = last
-        ? `你走完了第一座島的 ${LEVELS.length} 關。這是 v0.1，更多島嶼正在路上。`
-        : `用了 ${used} 個回聲，花了 ${Math.round(secs)} 秒。`;
-      (document.getElementById('next-btn') as HTMLElement).textContent = last ? '從頭再玩' : '下一關';
+        ? `你走完了全部 ${LEVELS.length} 關！最後一輪 ${secs.toFixed(1)} 秒（${best}）。更多島嶼正在路上。`
+        : `用了 ${used} 個回聲，最後一輪 ${secs.toFixed(1)} 秒（${best}）。`;
+      (document.getElementById('next-btn') as HTMLElement).textContent = last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關';
       (document.getElementById('complete-screen') as HTMLElement).hidden = false;
       document.exitPointerLock?.();
     }, 900);
@@ -286,11 +314,14 @@ async function boot(): Promise<void> {
     const input = new Input(canvas);
     const hud = new Hud();
     const audio = new Audio();
-    hud.setTech(`${stage.backend} · v0.1`);
-    const game = new Game(stage, input, hud, audio);
+    const progress = Progress.load();
+    const levels = new LevelSelect(progress);
+    hud.setTech(`${stage.backend} · v0.2`);
+    hud.setTouch(input.isTouch);
+    const game = new Game(stage, input, hud, audio, progress, levels);
 
     const params = new URLSearchParams(location.search);
-    const fromUrl = Number(params.get('level') ?? '1') - 1;
+    const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
     await game.loadLevel(Number.isFinite(fromUrl) ? Math.max(0, Math.min(LEVELS.length - 1, fromUrl)) : 0);
 
     document.getElementById('start-btn')?.addEventListener('click', () => {
@@ -298,6 +329,9 @@ async function boot(): Promise<void> {
       canvas.requestPointerLock?.()?.catch?.(() => undefined);
     });
     document.getElementById('next-btn')?.addEventListener('click', () => game.next());
+    document.getElementById('levels-btn')?.addEventListener('click', () => game.openLevels());
+    document.getElementById('menu-btn')?.addEventListener('click', () => game.openLevels());
+    canvas.addEventListener('pointerdown', () => hud.setTouch(input.isTouch));
     if (params.has('autostart')) game.start();
 
     (window as unknown as { __echo: unknown }).__echo = { game };

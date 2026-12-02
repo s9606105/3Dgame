@@ -44,6 +44,7 @@ export class LevelView {
   private readonly doors: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
   private readonly platforms: THREE.Object3D[] = [];
   private readonly plates: { pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; glow: number }[] = [];
+  private readonly pads: { top: THREE.Object3D; arrows: THREE.Object3D; squash: number }[] = [];
   private readonly goal: THREE.Group;
   private readonly clouds: THREE.Object3D[] = [];
   /** Static meshes the camera should not clip through. */
@@ -133,6 +134,36 @@ export class LevelView {
       this.boxes.push(g);
     }
 
+    for (const pd of def.pads) {
+      const g = new THREE.Group();
+      g.position.set(pd.pos.x, pd.pos.y, pd.pos.z);
+      const w = pd.half.x * 2;
+      const d = pd.half.z * 2;
+      const base = new THREE.Mesh(new RoundedBoxGeometry(w + 0.2, 0.16, d + 0.2, 2, 0.06), std(0x5a5170));
+      base.position.y = 0.03;
+      base.receiveShadow = true;
+      const spring = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.28, Math.min(w, d) * 0.28, 0.18, 16), std(0xd8d2e8, { metalness: 0.4, roughness: 0.3 }));
+      spring.position.y = 0.16;
+      const top = new THREE.Group();
+      const disc = new THREE.Mesh(
+        new RoundedBoxGeometry(w - 0.1, 0.1, d - 0.1, 2, 0.04),
+        std(0x5df2a0, { emissive: 0x5df2a0, emissiveIntensity: 0.6, roughness: 0.35 }),
+      );
+      top.add(disc);
+      top.position.y = 0.27;
+      const arrows = new THREE.Group();
+      const chev = std(0xffffff, { emissive: 0xc8ffe0, emissiveIntensity: 1.8 });
+      for (let k = 0; k < 3; k++) {
+        const a = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.22, 4), chev);
+        a.position.y = 0.55 + k * 0.42;
+        a.rotation.y = Math.PI / 4;
+        arrows.add(a);
+      }
+      g.add(base, spring, top, arrows);
+      root.add(g);
+      this.pads.push({ top, arrows, squash: 0 });
+    }
+
     this.goal = this.buildGoal(root);
 
     this.player = makeActor('player');
@@ -188,7 +219,9 @@ export class LevelView {
       const x = c.x + (rand() - 0.5) * (s.x - 0.4);
       const z = c.z + (rand() - 0.5) * (s.z - 0.4);
       if (Math.abs(x) < 2) continue;
-      if (this.def.plates.some((p) => Math.abs(p.pos.x - x) < p.half.x + 0.4 && Math.abs(p.pos.z - z) < p.half.z + 0.4)) continue;
+      const near = (p: { pos: { x: number; z: number }; half: { x: number; z: number } }) =>
+        Math.abs(p.pos.x - x) < p.half.x + 0.4 && Math.abs(p.pos.z - z) < p.half.z + 0.4;
+      if (this.def.plates.some(near) || this.def.pads.some(near)) continue;
       if (rand() < 0.75) {
         const t = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28 + rand() * 0.2, 4), tuftMat);
         t.position.set(x, top + 0.1, z);
@@ -287,6 +320,21 @@ export class LevelView {
     return g;
   }
 
+  /** Plays the squash animation on the pad nearest to a point. */
+  bouncePad(x: number, z: number): void {
+    let best = -1;
+    let bd = Infinity;
+    this.def.pads.forEach((p, i) => {
+      const d = (p.pos.x - x) ** 2 + (p.pos.z - z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    const pd = this.pads[best];
+    if (pd) pd.squash = 1;
+  }
+
   /** World position of the goal ring centre (for particles). */
   goalPosition(): THREE.Vector3 {
     return this.goal.position;
@@ -355,6 +403,16 @@ export class LevelView {
       pl.mat.emissiveIntensity = 0.25 + pl.glow * 2.2;
       pl.pad.position.y = this.def.plates[i]!.pos.y + 0.08 - pl.glow * 0.05;
     });
+
+    for (let i = 0; i < this.pads.length; i++) {
+      const pd = this.pads[i]!;
+      pd.squash = Math.max(0, pd.squash - dt * 3);
+      pd.top.position.y = 0.27 - Math.sin(pd.squash * Math.PI) * 0.12;
+      pd.arrows.children.forEach((a, k) => {
+        a.position.y = 0.55 + ((k * 0.42 + time * 0.9) % 1.26);
+        a.scale.setScalar(1 - ((k * 0.42 + time * 0.9) % 1.26) / 1.6);
+      });
+    }
 
     this.goal.rotation.y = time * 0.8;
     this.goal.position.y = this.def.goal.y + 1.05 + Math.sin(time * 1.7) * 0.08;

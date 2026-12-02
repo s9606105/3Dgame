@@ -194,6 +194,80 @@ describe('Levels are solvable, and need their echoes', () => {
   });
 });
 
+describe('Island 2 levels are solvable, and need their echoes', () => {
+  it('2-1 彈跳: the pad alone reaches the ledge but the door stays shut', () => {
+    const sim = new Sim(level('2-1'));
+    const bot = new Bot(sim);
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -12, { max: 600 });
+    const s = sim.snapshot();
+    expect(s.player.y).toBeGreaterThan(3); // made it onto the ledge
+    expect(sim.status).toBe('playing'); // ...but the door is closed
+    sim.dispose();
+  });
+
+  it('2-1 彈跳: echo on the plate, player bounces through', () => {
+    const sim = new Sim(level('2-1'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(-3.2, 1.5);
+    bot.finishRecording();
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -12, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('2-2 雲上石階: cannot reach the top tier alone', () => {
+    const sim = new Sim(level('2-2'));
+    const bot = new Bot(sim);
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -18, { max: 600, jump: Bot.fullJumps(() => true) });
+    expect(sim.status).toBe('playing');
+    sim.dispose();
+  });
+
+  it('2-2 雲上石階: the echo bounces up first and becomes a step', () => {
+    const sim = new Sim(level('2-2'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -13.6, { max: 400 });
+    bot.finishRecording();
+    bot.walk(0, -3.6, { tol: 0.2 });
+    bot.walk(0, -11.6, { max: 400 });
+    bot.run(600, () => ({ moveX: 0, moveZ: 0, jump: false }), (s) => !s.echoes[0]!.playing);
+    bot.walk(0, -18, { max: 600, jump: Bot.fullJumps((s) => s.player.z < -11.4 && s.player.z > -14) });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+
+  it('2-3 接力: one echo drives the bridge, one holds the far plate', () => {
+    const sim = new Sim(level('2-3'));
+    const bot = new Bot(sim);
+    sim.startRecording();
+    bot.walk(0, 9);
+    bot.finishRecording();
+    sim.startRecording();
+    // Board before the first echo reaches the plate, so we leave with the bridge.
+    bot.walk(0, -7.6, { tol: 0.3 });
+    bot.run(600, () => ({ moveX: 0, moveZ: 0, jump: false }), (s) => s.platforms[0]!.z < -14.3);
+    bot.walk(0, -16.6);
+    bot.walk(3, -18);
+    expect(sim.isRecording).toBe(true); // the relay fits inside 8 s
+    bot.finishRecording();
+    expect(sim.echoCount).toBe(2);
+    bot.walk(0, -5.6);
+    bot.run(1200, () => ({ moveX: 0, moveZ: 0, jump: false }), (s) => s.platforms[0]!.z > -7.7 && s.tick > 400);
+    bot.walk(0, -7.6, { tol: 0.3 });
+    bot.run(900, () => ({ moveX: 0, moveZ: 0, jump: false }), (s) => s.platforms[0]!.z < -14.3);
+    bot.walk(0, -16.6);
+    bot.walk(0, -24, { max: 600 });
+    expect(sim.status).toBe('complete');
+    sim.dispose();
+  });
+});
+
 describe('Robustness', () => {
   it('survives 6000 ticks of random input with echoes on every level (no NaN, no throw)', () => {
     let seed = 12345;

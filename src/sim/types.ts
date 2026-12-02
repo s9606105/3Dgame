@@ -24,6 +24,7 @@ export const NO_INPUT: Readonly<InputFrame> = Object.freeze({ moveX: 0, moveZ: 0
 
 export type SimEventType =
   | 'jump'
+  | 'bounce'
   | 'land'
   | 'platePress'
   | 'plateRelease'

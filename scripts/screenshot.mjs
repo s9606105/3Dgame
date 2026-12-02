@@ -69,7 +69,33 @@ try {
   await page.waitForTimeout(1700);
   await page.screenshot({ path: `${out}/3-echo-stepping-stone.png` });
 
-  for (const lvl of [3, 4, 5]) {
+  // Island 2, level 2-1: mid-bounce off the jump pad.
+  await page.goto(base + '?level=6&autostart');
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(800);
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.player.y > 2.2, null, { timeout: 8000 });
+  await page.keyboard.up('KeyW');
+  await page.screenshot({ path: `${out}/4-jump-pad.png` });
+
+  // Level select (all unlocked via ?all).
+  await page.goto(base + '?level=1&all');
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.click('#levels-btn');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}/5-level-select.png` });
+
+  // Phone: touch controls visible, joystick drives the player.
+  const phone = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const mp = await phone.newPage();
+  mp.on('pageerror', (e) => errors.push(`mobile pageerror: ${e.message}`));
+  await mp.goto(base + '?level=8&autostart&touch');
+  await mp.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await mp.waitForTimeout(1500);
+  await mp.screenshot({ path: `${out}/6-phone.png` });
+  await phone.close();
+
+  for (const lvl of [3, 4, 5, 7, 8]) {
     await page.goto(base + `?level=${lvl}&autostart`);
     await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
     await page.waitForTimeout(1500);

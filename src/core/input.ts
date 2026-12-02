@@ -8,8 +8,9 @@
  */
 
 import type { InputFrame } from '../sim/types';
+import { TouchControls } from './touch';
 
-export type Command = 'record' | 'rewind' | 'deleteEcho' | 'next' | 'mute' | 'restartLevel' | { level: number };
+export type Command = 'record' | 'rewind' | 'deleteEcho' | 'next' | 'mute' | 'restartLevel' | 'levels' | { level: number };
 
 const MOVE_KEYS = {
   fwd: ['KeyW', 'ArrowUp'],
@@ -27,6 +28,7 @@ export class Input {
   private orbitY = 0;
   private dragging = false;
   private padButtons: boolean[] = [];
+  private touch: TouchControls | null = null;
   /** Set by any key / click so the title screen can start on first interaction. */
   anyPressed = false;
 
@@ -42,21 +44,38 @@ export class Input {
     window.addEventListener('keyup', (e) => this.held.delete(e.code));
     window.addEventListener('blur', () => this.held.clear());
 
-    canvas.addEventListener('mousedown', () => {
+    canvas.addEventListener('pointerdown', (e) => {
       this.anyPressed = true;
-      if (document.pointerLockElement !== canvas) {
+      if (e.pointerType === 'touch') {
+        this.enableTouch();
+        return;
+      }
+      if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas) {
         // Pointer lock can be refused (iframes, some browsers): dragging still orbits.
         canvas.requestPointerLock?.()?.catch?.(() => undefined);
         this.dragging = true;
       }
     });
-    window.addEventListener('mouseup', () => (this.dragging = false));
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') this.dragging = false;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
       if (document.pointerLockElement === canvas || this.dragging) {
         this.orbitX -= e.movementX * 0.0032;
         this.orbitY += e.movementY * 0.0026;
       }
     });
+    if (matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch')) this.enableTouch();
+  }
+
+  /** Lazily creates on-screen controls on the first touch (or on touch-first devices). */
+  enableTouch(): void {
+    this.touch ??= new TouchControls(this.canvas, (c) => this.commands.push(c));
+  }
+
+  get isTouch(): boolean {
+    return this.touch !== null;
   }
 
   get pointerLocked(): boolean {
@@ -73,6 +92,11 @@ export class Input {
     if (pad) {
       this.orbitX -= dead(pad.axes[2] ?? 0) * 2.6 * dt;
       this.orbitY += dead(pad.axes[3] ?? 0) * 1.8 * dt;
+    }
+    if (this.touch) {
+      const t = this.touch.takeOrbit();
+      this.orbitX += t.yaw;
+      this.orbitY += t.pitch;
     }
     if (this.held.has('KeyQ')) this.orbitX += 2.2 * dt;
     if (this.held.has('KeyE')) this.orbitX -= 2.2 * dt;
@@ -123,6 +147,11 @@ export class Input {
       }
       jump ||= pad.buttons[0]?.pressed ?? false;
     }
+    if (this.touch && (this.touch.moveX !== 0 || this.touch.moveY !== 0)) {
+      ix = this.touch.moveX;
+      iy = this.touch.moveY;
+    }
+    jump ||= this.touch?.jump ?? false;
     const len = Math.hypot(ix, iy);
     if (len > 1) {
       ix /= len;
@@ -160,6 +189,8 @@ function keyCommand(code: string): Command | null {
       return 'mute';
     case 'KeyK':
       return 'restartLevel';
+    case 'KeyL':
+      return 'levels';
     default:
       if (/^Digit[1-9]$/.test(code)) return { level: Number(code.slice(5)) - 1 };
       return null;

@@ -13,7 +13,7 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import type { Collider, KinematicCharacterController, RigidBody, World } from '@dimforge/rapier3d-deterministic-compat';
 import { EchoTrack } from './echo';
-import type { BoxDef, DoorDef, LevelDef, PlatformDef, PlateDef } from './levels';
+import type { BoxDef, DoorDef, LevelDef, PadDef, PlatformDef, PlateDef } from './levels';
 import type { ActorPose, EchoView, InputFrame, SimEvent, Snapshot, Vec3 } from './types';
 
 export const TICK_RATE = 60;
@@ -26,6 +26,12 @@ export const CENTER_OFFSET = HALF_HEIGHT + RADIUS;
 export const ACTOR_HEIGHT = CENTER_OFFSET * 2;
 /** Spawn slightly above the floor: starting inside the KCC skin makes it refuse to slide. */
 const SPAWN_LIFT = 0.04;
+/**
+ * Tiny lift on the horizontal pass. Resting inside the controller's skin on a kinematic
+ * platform made Rapier return zero slide (player frozen on 2-3's bridge); the lift lets it
+ * slide and snap-to-ground pulls the player straight back down.
+ */
+const UNSTICK = 0.01;
 
 const MOVE_SPEED = 5.2;
 const GROUND_ACCEL = 48;
@@ -68,6 +74,8 @@ interface PlayerState {
   jumpHeld: boolean;
   /** Fall speed at the moment of the last airborne tick, for landing feedback. */
   airVy: number;
+  /** Rising from a jump pad: full gravity, ignore jump-release cut-off. */
+  boosted: boolean;
 }
 
 interface EchoState {
@@ -199,6 +207,7 @@ export class Sim {
       jumpBuffer: 0,
       jumpHeld: false,
       airVy: 0,
+      boosted: false,
     };
 
     const cc = world.createCharacterController(0.02);
@@ -313,6 +322,7 @@ export class Sim {
     p.coyote = 0;
     p.jumpBuffer = 0;
     p.airVy = 0;
+    p.boosted = false;
     const c = { x: p.pos.x, y: p.pos.y + CENTER_OFFSET, z: p.pos.z };
     p.body.setTranslation(c, true);
     p.body.setNextKinematicTranslation(c);
@@ -520,8 +530,22 @@ export class Sim {
       p.jumpBuffer--;
     }
 
+    // Jump pads launch regardless of input; checked on the feet position like plates.
+    if (p.grounded && p.vel.y <= 0) {
+      const pad = this.level.pads.find((d) => onPad(d, p.pos));
+      if (pad) {
+        p.vel.y = pad.power;
+        p.boosted = true;
+        p.grounded = false;
+        p.coyote = 0;
+        p.jumpBuffer = 0;
+        this.events.push({ type: 'bounce', at: copy(pad.pos) });
+      }
+    }
+    if (p.vel.y <= 0) p.boosted = false;
+
     const rising = p.vel.y > 0;
-    const g = rising && !input.jump ? GRAVITY * LOW_JUMP_GRAVITY_MULT : GRAVITY;
+    const g = rising && !input.jump && !p.boosted ? GRAVITY * LOW_JUMP_GRAVITY_MULT : GRAVITY;
     p.vel.y = Math.max(-MAX_FALL, p.vel.y - g * DT);
     if (p.grounded && p.vel.y < 0) p.vel.y = -1;
 
@@ -556,7 +580,7 @@ export class Sim {
     const my = this.cc.computedMovement().y;
     const g1 = this.cc.computedGrounded();
     p.collider.setTranslation({ x: c0.x, y: c0.y + my, z: c0.z });
-    this.cc.computeColliderMovement(p.collider, { x: desired.x, y: 0, z: desired.z }, flags, undefined, this.kccFilter);
+    this.cc.computeColliderMovement(p.collider, { x: desired.x, y: UNSTICK, z: desired.z }, flags, undefined, this.kccFilter);
     const m2 = this.cc.computedMovement();
     const mv = { x: m2.x, y: my + m2.y, z: m2.z };
     const wasGrounded = p.grounded;
@@ -650,5 +674,15 @@ function onPlate(def: PlateDef, w: Vec3): boolean {
     Math.abs(w.z - def.pos.z) < def.half.z + margin &&
     w.y > def.pos.y - 0.25 &&
     w.y < def.pos.y + 0.4
+  );
+}
+
+/** True when the player's feet are on a jump pad. */
+function onPad(def: PadDef, w: Vec3): boolean {
+  return (
+    Math.abs(w.x - def.pos.x) < def.half.x &&
+    Math.abs(w.z - def.pos.z) < def.half.z &&
+    w.y > def.pos.y - 0.2 &&
+    w.y < def.pos.y + 0.2
   );
 }

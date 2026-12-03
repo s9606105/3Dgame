@@ -46,6 +46,7 @@ export class LevelView {
   private readonly platforms: THREE.Object3D[] = [];
   private readonly plates: { pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; glow: number }[] = [];
   private readonly pads: { top: THREE.Object3D; arrows: THREE.Object3D; squash: number }[] = [];
+  private readonly portals: { swirls: THREE.Object3D[]; mat: THREE.MeshStandardMaterial; power: number }[] = [];
   private readonly fans: {
     rotor: THREE.Object3D;
     streaks: THREE.Mesh[];
@@ -76,9 +77,18 @@ export class LevelView {
       base.receiveShadow = true;
       const hex = PALETTE.links[p.link % PALETTE.links.length]!;
       const mat = std(hex, { emissive: hex, emissiveIntensity: 0.25, roughness: 0.4 });
-      const pad = new THREE.Mesh(new RoundedBoxGeometry(p.half.x * 2 - 0.1, 0.12, p.half.z * 2 - 0.1, 2, 0.04), mat);
+      // Switches (toggle plates) are round with a white pip, so they read differently from hold plates.
+      const r = Math.min(p.half.x, p.half.z);
+      const pad = p.toggle
+        ? new THREE.Mesh(new THREE.CylinderGeometry(r - 0.05, r - 0.05, 0.12, 32), mat)
+        : new THREE.Mesh(new RoundedBoxGeometry(p.half.x * 2 - 0.1, 0.12, p.half.z * 2 - 0.1, 2, 0.04), mat);
       pad.position.set(p.pos.x, p.pos.y + 0.08, p.pos.z);
       pad.receiveShadow = true;
+      if (p.toggle) {
+        const pip = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.28, r * 0.28, 0.05, 20), std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1.2 }));
+        pip.position.y = 0.07;
+        pad.add(pip);
+      }
       root.add(base, pad);
       this.plates.push({ pad, mat, glow: 0 });
     });
@@ -103,6 +113,13 @@ export class LevelView {
       );
       band.position.y = 0.35;
       mesh.add(band);
+      if (d.invert) {
+        // Reversed doors carry a cross: "closes when the plate is pressed".
+        band.rotation.z = 0.5;
+        const band2 = band.clone();
+        band2.rotation.z = -0.5;
+        mesh.add(band2);
+      }
       root.add(mesh);
       this.doors.push({ mesh, mat });
     }
@@ -175,11 +192,44 @@ export class LevelView {
     }
 
     for (const f of def.fans) this.buildFan(root, f);
+    for (const pt of def.portals) this.buildPortal(root, pt);
 
     this.goal = this.buildGoal(root);
 
     this.player = makeActor('player');
     root.add(this.player.root);
+  }
+
+  /** A pair of glowing gates; each pad has a floor disc and an arch. */
+  private buildPortal(root: THREE.Group, pt: LevelDef['portals'][number]): void {
+    const tint = PALETTE.links[pt.link % PALETTE.links.length]!;
+    const mat = std(tint, { emissive: tint, emissiveIntensity: 0.4, transparent: true, opacity: 0.85, roughness: 0.3 });
+    const swirls: THREE.Object3D[] = [];
+    const r = Math.min(pt.half.x, pt.half.z);
+    for (const end of [pt.a, pt.b]) {
+      const g = new THREE.Group();
+      g.position.set(end.x, end.y, end.z);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.15, r + 0.25, 0.14, 32), std(0x5a5170));
+      rim.position.y = 0.02;
+      rim.receiveShadow = true;
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(r - 0.05, r - 0.05, 0.05, 32), mat);
+      disc.position.y = 0.1;
+      const swirl = new THREE.Group();
+      swirl.position.y = 0.14;
+      for (let k = 0; k < 3; k++) {
+        const arm = new THREE.Mesh(new THREE.TorusGeometry(r * (0.35 + k * 0.2), 0.03, 6, 24, Math.PI * 1.2), std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1.4 }));
+        arm.rotation.x = Math.PI / 2;
+        arm.rotation.z = k * 2.1;
+        swirl.add(arm);
+      }
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(r + 0.1, 0.09, 10, 40, Math.PI), mat);
+      arch.position.y = 0.05;
+      arch.castShadow = true;
+      g.add(rim, disc, swirl, arch);
+      root.add(g);
+      swirls.push(swirl);
+    }
+    this.portals.push({ swirls, mat, power: 0 });
   }
 
   /** Grated fan in the floor, a spinning rotor, and a column of rising wind streaks. */
@@ -294,7 +344,8 @@ export class LevelView {
       if (Math.abs(x) < 2) continue;
       const near = (p: { pos: { x: number; z: number }; half: { x: number; z: number } }) =>
         Math.abs(p.pos.x - x) < p.half.x + 0.4 && Math.abs(p.pos.z - z) < p.half.z + 0.4;
-      if (this.def.plates.some(near) || this.def.pads.some(near) || this.def.fans.some(near)) continue;
+      const nearPortal = this.def.portals.some((pt) => near({ pos: pt.a, half: pt.half }) || near({ pos: pt.b, half: pt.half }));
+      if (this.def.plates.some(near) || this.def.pads.some(near) || this.def.fans.some(near) || nearPortal) continue;
       if (rand() < 0.75) {
         const t = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28 + rand() * 0.2, 4), tuftMat);
         t.position.set(x, top + 0.1, z);
@@ -445,8 +496,10 @@ export class LevelView {
     const a = prev.epoch === curr.epoch ? alpha : 1;
     const P = prev.epoch === curr.epoch ? prev : curr;
 
-    const pp = P.player;
+    // A portal jump moves several metres in one tick: snap instead of streaking across.
+    const jumped = (p: { x: number; z: number }, c: { x: number; z: number }) => (p.x - c.x) ** 2 + (p.z - c.z) ** 2 > 4;
     const cp = curr.player;
+    const pp = jumped(P.player, cp) ? cp : P.player;
     this.player.pose(
       lerp(pp.x, cp.x, a),
       lerp(pp.y, cp.y, a),
@@ -467,7 +520,8 @@ export class LevelView {
       const c = curr.echoes[i];
       e.root.visible = c !== undefined;
       if (!c) return;
-      const p = P.echoes[i] ?? c;
+      const p0 = P.echoes[i] ?? c;
+      const p = jumped(p0, c) ? c : p0;
       e.pose(lerp(p.x, c.x, a), lerp(p.y, c.y, a), lerp(p.z, c.z, a), lerpAngle(p.yaw, c.yaw, a), c.speed, 0, c.grounded, time + i);
       e.setDim(c.playing ? 1 : 0.55 + Math.sin(time * 2.5 + i) * 0.08);
     });
@@ -504,6 +558,17 @@ export class LevelView {
         a.position.y = 0.55 + ((k * 0.42 + time * 0.9) % 1.26);
         a.scale.setScalar(1 - ((k * 0.42 + time * 0.9) % 1.26) / 1.6);
       });
+    }
+
+    for (let i = 0; i < this.portals.length; i++) {
+      const pt = this.portals[i]!;
+      pt.power += ((curr.portals[i] ? 1 : 0) - pt.power) * Math.min(1, dt * 4);
+      pt.mat.emissiveIntensity = 0.3 + pt.power * 1.8;
+      for (const sw of pt.swirls) {
+        sw.rotation.y += dt * (0.3 + pt.power * 4);
+        sw.visible = pt.power > 0.05;
+        sw.scale.setScalar(0.6 + pt.power * 0.4);
+      }
     }
 
     for (let i = 0; i < this.fans.length; i++) {

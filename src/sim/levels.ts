@@ -24,6 +24,8 @@ export interface PlateDef {
   half: { x: number; z: number };
   /** Colour group shared with the doors / platforms it drives. */
   link: number;
+  /** A switch: each new press flips it on or off, instead of being on only while weighted. */
+  toggle?: boolean;
 }
 
 export interface DoorDef {
@@ -33,6 +35,8 @@ export interface DoorDef {
   /** Opens only while ALL of these plates are pressed. */
   plates: number[];
   link: number;
+  /** Reversed: open by default, closed while the plates are pressed. */
+  invert?: boolean;
 }
 
 export interface PlatformDef {
@@ -71,6 +75,16 @@ export interface FanDef {
   link: number;
 }
 
+export interface PortalDef {
+  /** Centres of the two pads (top surface). Stepping on either sends you to the other. */
+  a: Vec3;
+  b: Vec3;
+  half: { x: number; z: number };
+  /** Works only while ALL of these plates are pressed; empty = always on. */
+  plates: number[];
+  link: number;
+}
+
 export interface LevelDef {
   id: string;
   /** 1-based island number, used for grouping in the UI. */
@@ -90,6 +104,7 @@ export interface LevelDef {
   boxes: BoxDef[];
   pads: PadDef[];
   fans: FanDef[];
+  portals: PortalDef[];
 }
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
@@ -103,11 +118,25 @@ function ground(x0: number, x1: number, z0: number, z1: number, top = 0, depth =
   };
 }
 
-export const ISLAND_NAMES = ['', '第一座島 · 微風草原', '第二座島 · 雲上石階', '第三座島 · 風之遺跡'];
+export const ISLAND_NAMES = ['', '第一座島 · 微風草原', '第二座島 · 雲上石階', '第三座島 · 風之遺跡', '第四座島 · 星門群島', '第五座島 · 機關迴廊'];
 
-type RawLevel = Omit<LevelDef, 'island' | 'pads' | 'fans'> & { pads?: PadDef[]; fans?: FanDef[] };
+type RawLevel = Omit<LevelDef, 'island' | 'pads' | 'fans' | 'portals' | 'boxes' | 'platforms'> & {
+  pads?: PadDef[];
+  fans?: FanDef[];
+  portals?: PortalDef[];
+  boxes?: BoxDef[];
+  platforms?: PlatformDef[];
+};
 const island = (n: number, levels: RawLevel[]): LevelDef[] =>
-  levels.map((l) => ({ ...l, island: n, pads: l.pads ?? [], fans: l.fans ?? [] }));
+  levels.map((l) => ({
+    ...l,
+    island: n,
+    pads: l.pads ?? [],
+    fans: l.fans ?? [],
+    portals: l.portals ?? [],
+    boxes: l.boxes ?? [],
+    platforms: l.platforms ?? [],
+  }));
 
 const ISLAND_1: RawLevel[] = [
   {
@@ -414,4 +443,187 @@ const ISLAND_3: RawLevel[] = [
   },
 ];
 
-export const LEVELS: LevelDef[] = [...island(1, ISLAND_1), ...island(2, ISLAND_2), ...island(3, ISLAND_3)];
+const PAD = { x: 0.8, z: 0.8 };
+const GATE = { x: 0.9, z: 0.9 };
+
+const ISLAND_4: RawLevel[] = [
+  {
+    id: '4-1',
+    name: '星門',
+    hint: '踩上發光的星門，就會被傳送到另一端的星門。可是這座星門要有人踩住壓力板才會亮。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -27),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-5, 5, -30, -20)],
+    plates: [{ pos: v(3.5, 0, 4), half: PAD, link: 0 }],
+    doors: [],
+    portals: [{ a: v(-2.5, 0, -3), b: v(0, 0, -23), half: GATE, plates: [0], link: 0 }],
+  },
+  {
+    id: '4-2',
+    name: '遠方的開關',
+    hint: '壓力板在另一座小島上，只有星門到得了。門卻在這一邊。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -15),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-1.5, 1.5, -12, -6), ground(-5, 5, -18, -12), ground(-24, -16, -5, 5)],
+    plates: [{ pos: v(-20, 0, -2.5), half: PAD, link: 1 }],
+    doors: [{ center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 1 }],
+    portals: [{ a: v(3, 0, -2), b: v(-20, 0, 2), half: GATE, plates: [], link: 2 }],
+  },
+  {
+    id: '4-3',
+    name: '彼岸的台階',
+    hint: '星門另一端有一道矮崖，一個人跳不上去。讓回聲先過去，在崖邊等你。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(20, 2.4, -16),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(15, 25, -12, 4), ground(15, 25, -20, -12, 2.4, 4.4, 'stone')],
+    plates: [],
+    doors: [],
+    portals: [{ a: v(0, 0, -3), b: v(20, 0, 1), half: GATE, plates: [], link: 2 }],
+  },
+  {
+    id: '4-4',
+    name: '雙星門',
+    hint: '一號星門通往西邊小島，那裡的壓力板點亮二號星門。兩個回聲，各守一塊。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -27),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -7, 7), ground(-24, -16, -5, 5), ground(-5, 5, -30, -20)],
+    plates: [
+      { pos: v(-3.5, 0, 4), half: PAD, link: 0 },
+      { pos: v(-20, 0, -2.5), half: PAD, link: 3 },
+    ],
+    doors: [],
+    portals: [
+      { a: v(3, 0, -2), b: v(-20, 0, 2), half: GATE, plates: [0], link: 0 },
+      { a: v(0, 0, -4.8), b: v(0, 0, -23), half: GATE, plates: [1], link: 3 },
+    ],
+  },
+  {
+    id: '4-5',
+    name: '星門接力',
+    hint: '浮橋送你到中間的島，星門再送你到終點島。可是終點前的門，要有人在中間島上守著。',
+    spawn: v(0, 0, 0),
+    spawnYaw: 0,
+    goal: v(20, 0, -31),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 11), ground(-5, 5, -24, -16), ground(15, 25, -34, -16)],
+    plates: [
+      { pos: v(0, 0, 9), half: PAD, link: 2 },
+      { pos: v(3, 0, -20), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(20, 1.3, -26), size: v(10, 2.6, 0.4), plates: [1], link: 1 }],
+    platforms: [
+      { from: v(0, -0.25, -7.6), to: v(0, -0.25, -14.4), size: v(3, 0.5, 3), speed: 2.4, plates: [0], link: 2 },
+    ],
+    portals: [{ a: v(-3, 0, -21), b: v(20, 0, -19.5), half: GATE, plates: [], link: 3 }],
+  },
+];
+
+/** A straight corridor of doors from z0 to z1 (x in [-1.5, 1.5]). */
+const corridor = (z0: number, z1: number) => ground(-1.5, 1.5, z1, z0);
+
+const ISLAND_5: RawLevel[] = [
+  {
+    id: '5-1',
+    name: '反向門',
+    hint: '畫叉的門是反的：壓力板被踩住時它關上，放開才打開。兩道門，要在對的時候放開。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -26),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -22), ground(-5, 5, -30, -22)],
+    plates: [{ pos: v(-3, 0, 2), half: PAD, link: 0 }],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 0 },
+      { center: v(0, 1.3, -15), size: v(3, 2.6, 0.4), plates: [0], link: 0, invert: true },
+    ],
+  },
+  {
+    id: '5-2',
+    name: '開關',
+    hint: '圓形的是開關：踩一下打開，再踩一下關上，不用一直站著。可是你只能在門的這一邊按它。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -26),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -22), ground(-5, 5, -30, -22)],
+    plates: [{ pos: v(-3, 0, 2), half: PAD, link: 1, toggle: true }],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 1 },
+      { center: v(0, 1.3, -15), size: v(3, 2.6, 0.4), plates: [0], link: 1, invert: true },
+    ],
+  },
+  {
+    id: '5-3',
+    name: '開關浮橋',
+    hint: '開關讓浮橋一直來回，你自己就能搭。可是對岸的門，要有人一直踩著壓力板。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -22),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 6), ground(-5, 5, -25, -16)],
+    plates: [
+      { pos: v(3.2, 0, 1), half: PAD, link: 2, toggle: true },
+      { pos: v(-3.2, 0, 1), half: PAD, link: 0 },
+    ],
+    doors: [{ center: v(0, 1.3, -19), size: v(10, 2.6, 0.4), plates: [1], link: 0 }],
+    platforms: [
+      { from: v(0, -0.25, -7.6), to: v(0, -0.25, -14.4), size: v(3, 0.5, 3), speed: 2.4, plates: [0], link: 2 },
+    ],
+  },
+  {
+    id: '5-4',
+    name: '三道門',
+    hint: '開、關、開。三道門跟著同一塊壓力板，回聲要踩、放開、再踩，節奏抓對你才過得去。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -28),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -24), ground(-5, 5, -32, -24)],
+    plates: [{ pos: v(-3, 0, 2), half: PAD, link: 3 }],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 3 },
+      { center: v(0, 1.3, -15), size: v(3, 2.6, 0.4), plates: [0], link: 3, invert: true },
+      { center: v(0, 1.3, -21), size: v(3, 2.6, 0.4), plates: [0], link: 3 },
+    ],
+  },
+  {
+    id: '5-5',
+    name: '雙重節拍',
+    hint: '兩塊壓力板，各管一正一反兩道門。兩個回聲，各自踩住再在對的時候放開。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -31),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -27), ground(-5, 5, -35, -27)],
+    plates: [
+      { pos: v(-3, 0, 2), half: PAD, link: 0 },
+      { pos: v(3, 0, 2), half: PAD, link: 1 },
+    ],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 0 },
+      { center: v(0, 1.3, -14), size: v(3, 2.6, 0.4), plates: [0], link: 0, invert: true },
+      { center: v(0, 1.3, -19), size: v(3, 2.6, 0.4), plates: [1], link: 1 },
+      { center: v(0, 1.3, -24), size: v(3, 2.6, 0.4), plates: [1], link: 1, invert: true },
+    ],
+  },
+];
+
+export const LEVELS: LevelDef[] = [...island(1, ISLAND_1), ...island(2, ISLAND_2), ...island(3, ISLAND_3), ...island(4, ISLAND_4), ...island(5, ISLAND_5)];

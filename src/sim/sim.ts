@@ -13,7 +13,7 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import type { Collider, KinematicCharacterController, RigidBody, World } from '@dimforge/rapier3d-deterministic-compat';
 import { EchoTrack } from './echo';
-import type { BoxDef, DoorDef, FanDef, LevelDef, PadDef, PlatformDef, PlateDef } from './levels';
+import type { BoxDef, DoorDef, FanDef, LevelDef, PadDef, PlatformDef, PlateDef, PortalDef } from './levels';
 import type { ActorPose, EchoView, InputFrame, SimEvent, Snapshot, Vec3 } from './types';
 
 export const TICK_RATE = 60;
@@ -81,6 +81,8 @@ interface PlayerState {
   airVy: number;
   /** Rising from a jump pad: full gravity, ignore jump-release cut-off. */
   boosted: boolean;
+  /** Just arrived through a portal: no re-teleport until the feet leave every portal pad. */
+  portalLock: boolean;
 }
 
 interface EchoState {
@@ -145,6 +147,9 @@ export class Sim {
   private readonly platforms: PlatformState[] = [];
   private readonly plates: boolean[];
   private readonly fans: boolean[];
+  private readonly portals: boolean[];
+  /** Per plate: weighted last tick (toggle plates flip on the rising edge). */
+  private readonly weighted: boolean[];
   private recording: EchoTrack | null = null;
   private events: SimEvent[] = [];
   /** Per-tick translation of every kinematic body, keyed by rigid-body handle (for carrying). */
@@ -167,11 +172,10 @@ export class Sim {
     }
 
     for (const d of level.doors) {
-      const body = world.createRigidBody(
-        RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(d.center.x, d.center.y, d.center.z),
-      );
+      const c = doorPos(d, d.invert ? 1 : 0);
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(c.x, c.y, c.z));
       world.createCollider(RAPIER.ColliderDesc.cuboid(d.size.x / 2, d.size.y / 2, d.size.z / 2), body);
-      this.doors.push({ def: d, body, open: 0, opening: false });
+      this.doors.push({ def: d, body, open: d.invert ? 1 : 0, opening: d.invert === true });
     }
 
     for (const p of level.platforms) {
@@ -200,6 +204,8 @@ export class Sim {
 
     this.plates = level.plates.map(() => false);
     this.fans = level.fans.map(() => false);
+    this.portals = level.portals.map(() => false);
+    this.weighted = level.plates.map(() => false);
 
     const pbody = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
@@ -221,6 +227,7 @@ export class Sim {
       jumpHeld: false,
       airVy: 0,
       boosted: false,
+      portalLock: false,
     };
 
     const cc = world.createCharacterController(0.02);
@@ -336,6 +343,7 @@ export class Sim {
     p.jumpBuffer = 0;
     p.airVy = 0;
     p.boosted = false;
+    p.portalLock = false;
     const c = { x: p.pos.x, y: p.pos.y + CENTER_OFFSET, z: p.pos.z };
     p.body.setTranslation(c, true);
     p.body.setNextKinematicTranslation(c);
@@ -346,10 +354,12 @@ export class Sim {
       b.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
     for (const d of this.doors) {
-      d.open = 0;
-      d.opening = false;
-      d.body.setTranslation(d.def.center, true);
-      d.body.setNextKinematicTranslation(d.def.center);
+      // Reversed doors start open, so a loop never begins with them sliding down.
+      d.open = d.def.invert ? 1 : 0;
+      d.opening = d.def.invert === true;
+      const c = doorPos(d.def, d.open);
+      d.body.setTranslation(c, true);
+      d.body.setNextKinematicTranslation(c);
     }
     for (const pl of this.platforms) {
       pl.t = 0;
@@ -361,6 +371,8 @@ export class Sim {
     }
     this.plates.fill(false);
     this.fans.fill(false);
+    this.portals.fill(false);
+    this.weighted.fill(false);
     for (const e of this.echoes) {
       e.track.sample(0, e.pose);
       const c = { x: e.pose.x, y: e.pose.y + CENTER_OFFSET, z: e.pose.z };
@@ -390,6 +402,7 @@ export class Sim {
     this.updateDoors();
     this.updatePlatforms();
     this.updateFans();
+    this.updatePortals();
     this.updateEchoes();
     this.updatePlayer(input);
 
@@ -428,7 +441,10 @@ export class Sim {
       weights.push({ x: t.x, y: t.y - b.def.size / 2, z: t.z });
     }
     this.level.plates.forEach((def, i) => {
-      const pressed = weights.some((w) => onPlate(def, w));
+      const weighted = weights.some((w) => onPlate(def, w));
+      const rising = weighted && !this.weighted[i];
+      this.weighted[i] = weighted;
+      const pressed = def.toggle ? (rising ? !this.plates[i] : this.plates[i]!) : weighted;
       if (pressed !== this.plates[i]) {
         this.plates[i] = pressed;
         this.events.push({ type: pressed ? 'platePress' : 'plateRelease', index: i, at: copy(def.pos) });
@@ -440,9 +456,14 @@ export class Sim {
     return ids.every((i) => this.plates[i] === true);
   }
 
+  /** Plates held, flipped for reversed mechanisms. */
+  private active(def: { plates: number[]; invert?: boolean }): boolean {
+    return this.platesHeld(def.plates) !== (def.invert === true);
+  }
+
   private updateDoors(): void {
     this.doors.forEach((d, i) => {
-      const want = this.platesHeld(d.def.plates);
+      const want = this.active(d.def);
       if (want !== d.opening) {
         d.opening = want;
         this.events.push({ type: want ? 'doorOpen' : 'doorClose', index: i, at: copy(d.def.center) });
@@ -450,7 +471,7 @@ export class Sim {
       const travel = d.def.size.y + 0.1;
       const stepAmt = (DOOR_SPEED * DT) / travel;
       d.open = want ? Math.min(1, d.open + stepAmt) : Math.max(0, d.open - stepAmt);
-      const y = d.def.center.y - travel * smooth(d.open);
+      const y = doorPos(d.def, d.open).y;
       const prev = d.body.translation();
       const next = { x: d.def.center.x, y, z: d.def.center.z };
       d.body.setNextKinematicTranslation(next);
@@ -461,7 +482,7 @@ export class Sim {
   private updatePlatforms(): void {
     for (const pl of this.platforms) {
       const def = pl.def;
-      const active = def.plates.length === 0 || this.platesHeld(def.plates);
+      const active = def.plates.length === 0 || this.active(def);
       if (active) {
         if (pl.pause > 0) pl.pause--;
         else {
@@ -492,12 +513,43 @@ export class Sim {
 
   private updateFans(): void {
     this.level.fans.forEach((def, i) => {
-      const on = this.platesHeld(def.plates);
+      const on = this.active(def);
       if (on !== this.fans[i]) {
         this.fans[i] = on;
         this.events.push({ type: on ? 'fanOn' : 'fanOff', index: i, at: copy(def.pos) });
       }
     });
+  }
+
+  private updatePortals(): void {
+    this.level.portals.forEach((def, i) => {
+      this.portals[i] = def.plates.length === 0 || this.platesHeld(def.plates);
+    });
+  }
+
+  /**
+   * Sends the player to the other pad of an active portal, keeping their offset and velocity.
+   * Edge case: arriving on the far pad would bounce straight back, so a lock holds until the
+   * feet leave every portal pad.
+   */
+  private teleport(p: PlayerState): void {
+    let on = false;
+    for (let i = 0; i < this.level.portals.length; i++) {
+      const def = this.level.portals[i]!;
+      const fromA = onPortal(def, def.a, p.pos);
+      const fromB = !fromA && onPortal(def, def.b, p.pos);
+      if (!fromA && !fromB) continue;
+      on = true;
+      if (p.portalLock || !this.portals[i]) continue;
+      const from = fromA ? def.a : def.b;
+      const to = fromA ? def.b : def.a;
+      this.events.push({ type: 'teleport', index: i, at: copy(from) });
+      p.pos = { x: to.x + (p.pos.x - from.x), y: to.y + (p.pos.y - from.y), z: to.z + (p.pos.z - from.z) };
+      p.collider.setTranslation({ x: p.pos.x, y: p.pos.y + CENTER_OFFSET, z: p.pos.z });
+      p.portalLock = true;
+      return;
+    }
+    if (!on) p.portalLock = false;
   }
 
   private updateEchoes(): void {
@@ -634,6 +686,7 @@ export class Sim {
     if (p.grounded && !wasGrounded && p.airVy < -6) this.events.push({ type: 'land', at: copy(p.pos) });
 
     p.pos = { x: p.pos.x + mv.x, y: p.pos.y + mv.y, z: p.pos.z + mv.z };
+    this.teleport(p);
     p.body.setNextKinematicTranslation({ x: p.pos.x, y: p.pos.y + CENTER_OFFSET, z: p.pos.z });
 
     // Facing follows intent. atan2 only feeds visuals, never physics, so it cannot break replay.
@@ -691,6 +744,7 @@ export class Sim {
       platforms: this.platforms.map((pl) => ({ x: pl.pos.x, y: pl.pos.y, z: pl.pos.z })),
       plates: [...this.plates],
       fans: [...this.fans],
+      portals: [...this.portals],
       recording: rec
         ? { progress: rec.length / rec.capacity, secondsLeft: (rec.capacity - rec.length) / TICK_RATE }
         : null,
@@ -736,4 +790,20 @@ function inFan(def: FanDef, w: Vec3): boolean {
     w.y > def.pos.y - 0.2 &&
     w.y < def.pos.y + def.height + 0.6
   );
+}
+
+/** True when the player's feet are on one pad of a portal. */
+function onPortal(def: PortalDef, pad: Vec3, w: Vec3): boolean {
+  return (
+    Math.abs(w.x - pad.x) < def.half.x &&
+    Math.abs(w.z - pad.z) < def.half.z &&
+    w.y > pad.y - 0.2 &&
+    w.y < pad.y + 0.5
+  );
+}
+
+/** Door centre for an openness in [0, 1]: it sinks into the floor as it opens. */
+function doorPos(def: DoorDef, open: number): Vec3 {
+  const travel = def.size.y + 0.1;
+  return { x: def.center.x, y: def.center.y - travel * smooth(open), z: def.center.z };
 }

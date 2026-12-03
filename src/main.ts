@@ -296,6 +296,11 @@ class Game {
           this.audio.play('fanOn');
           if (at) this.fx.burst(PALETTE.links[this.sim.level.fans[e.index ?? 0]!.link % 4]!, at.x, at.y + 0.3, at.z, 16, 4, 0.8);
           break;
+        case 'teleport':
+          this.audio.play('teleport');
+          if (at) this.fx.burst(PALETTE.links[this.sim.level.portals[e.index ?? 0]!.link % 4]!, at.x, at.y + 0.6, at.z, 24, 4, 0.8);
+          this.rig.kick(0.08);
+          break;
         case 'fanOff':
           this.audio.play('fanOff');
           break;
@@ -480,7 +485,7 @@ async function boot(): Promise<void> {
     const audio = new Audio();
     const progress = Progress.load();
     const levels = new LevelSelect(progress);
-    hud.setTech(`${stage.backend} · v0.4`);
+    hud.setTech(`${stage.backend} · v0.5`);
     hud.setTouch(input.isTouch);
     const game = new Game(stage, input, hud, audio, progress, levels);
 

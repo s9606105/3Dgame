@@ -8,6 +8,7 @@ import { type Board, fetchBoard, formatTicks } from '../game/leaderboard';
 import { REPO } from '../game/gallery';
 import { LEVELS } from '../sim/levels';
 import { PHYSICS_VERSION } from '../sim/physics-version';
+import { levelName, t } from '../i18n/i18n';
 
 export class BoardScreen {
   private readonly screen = document.getElementById('board-screen') as HTMLElement;
@@ -22,7 +23,7 @@ export class BoardScreen {
     for (const def of LEVELS) {
       const o = document.createElement('option');
       o.value = def.id;
-      o.textContent = `${def.id}　${def.name}`;
+      o.textContent = `${def.id}　${levelName(def)}`;
       this.pick.append(o);
     }
     this.pick.addEventListener('change', () => this.render());
@@ -39,7 +40,7 @@ export class BoardScreen {
     this.screen.hidden = false;
     document.exitPointerLock?.();
     this.pick.value = levelId;
-    this.status.textContent = '讀取排行榜中…';
+    this.status.textContent = t('讀取排行榜中…');
     this.list.replaceChildren();
     void fetchBoard().then(({ board, error }) => {
       this.board = board;
@@ -54,7 +55,7 @@ export class BoardScreen {
     if (!rows.length) {
       const p = document.createElement('p');
       p.className = 'note';
-      p.textContent = '這關還沒有人上榜。過關後按「上榜」，你就是第一名！';
+      p.textContent = t('這關還沒有人上榜。過關後按「上榜」，你就是第一名！');
       this.list.replaceChildren(p);
       return;
     }
@@ -71,13 +72,13 @@ export class BoardScreen {
       name.href = `https://github.com/${REPO}/issues/${r.issue}`;
       name.target = '_blank';
       name.rel = 'noopener';
-      const t = document.createElement('span');
-      t.className = 'time';
+      const time = document.createElement('span');
+      time.className = 'time';
       // Verified under older physics: still valid then, but no longer replayable as-is.
       const old = (r.pv ?? 1) !== PHYSICS_VERSION;
-      t.textContent = `${formatTicks(r.ticks)} 秒 · ${r.echoes} 回聲${old ? ' · 舊版' : ''}`;
-      if (old) t.title = '這筆成績是在舊版物理下驗證的';
-      li.append(rank, name, t);
+      time.textContent = t('{s} 秒 · {n} 回聲', { s: formatTicks(r.ticks), n: r.echoes }) + (old ? t(' · 舊版') : '');
+      if (old) time.title = t('這筆成績是在舊版物理下驗證的');
+      li.append(rank, name, time);
       ol.append(li);
     });
     this.list.replaceChildren(ol);

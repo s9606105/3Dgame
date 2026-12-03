@@ -47,6 +47,7 @@ import { runGoalsText, scoreRun, starText, targetsFor } from '../sim/stars';
 import { ResultCard } from '../ui/result-card';
 import { type Daily, DailyLog, dailyFor, pickGalleryDaily, shareText } from './daily';
 import { loadGallery } from './gallery';
+import { levelHint, levelName, t } from '../i18n/i18n';
 
 export const TIER_KEY = 'echo-isles-quality-tier';
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
@@ -179,7 +180,7 @@ export class Game {
     this.daily = daily;
     this.playtest.end();
     await this.loadDef(compile(lv), null);
-    this.hud.banner(daily ? `每日挑戰 #${daily.day}・週六玩家關卡：${lv.name}` : source === 'editor' ? '試玩中：通關後就能分享' : lv.name, 2600);
+    this.hud.banner(daily ? t('每日挑戰 #{day}・週六玩家關卡：{name}', { day: daily.day, name: lv.name }) : source === 'editor' ? t('試玩中：通關後就能分享') : lv.name, 2600);
   }
 
   private async loadDef(def: LevelDef, watch: InputLog | null): Promise<void> {
@@ -203,13 +204,13 @@ export class Game {
       document.body.classList.toggle('has-boxes', def.boxes.length > 0);
       this.audio.setIsland(def.island);
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
-      this.hud.setGoals(this.custom || watch ? null : (this.daily ? `每日挑戰 #${this.daily.day}　` : '') + this.goalLine(def.id));
+      this.hud.setGoals(this.custom || watch ? null : (this.daily ? t('每日挑戰 #{day}　', { day: this.daily.day }) : '') + this.goalLine(def.id));
       this.hud.update(this.curr, def.maxEchoes);
       this.card.hide();
       if (this.phase !== 'title') this.phase = 'playing';
-      if (this.driver) this.hud.banner(this.watchKind === 'solution' ? '解法回放：看回聲怎麼分工' : '回放中：朋友的通關', 2400);
-      else if (this.daily) this.hud.banner(`每日挑戰 #${this.daily.day}：${def.name}`, 2400);
-      else if (this.ghostFor(this.levelIndex)) this.hud.banner(`挑戰：${this.challengeSecs()} 秒內到終點`, 2200);
+      if (this.driver) this.hud.banner(this.watchKind === 'solution' ? t('解法回放：看回聲怎麼分工') : t('回放中：朋友的通關'), 2400);
+      else if (this.daily) this.hud.banner(t('每日挑戰 #{day}：{name}', { day: this.daily.day, name: levelName(def) }), 2400);
+      else if (this.ghostFor(this.levelIndex)) this.hud.banner(t('挑戰：{s} 秒內到終點', { s: this.challengeSecs() }), 2200);
       if (!this.custom) {
         const url = new URL(location.href);
         url.searchParams.set('level', String(this.levelIndex + 1));
@@ -222,11 +223,11 @@ export class Game {
 
   /** "★ 最多 1 個回聲 · ☆ 25 秒內" with earned targets filled in. */
   private goalLine(id: string): string | null {
-    const t = targetsFor(id);
-    if (!t) return null;
+    const tg = targetsFor(id);
+    if (!tg) return null;
     const s = this.progress.stars(id);
-    const echoGoal = t.echoes === 0 ? '不用回聲' : `最多 ${t.echoes} 個回聲`;
-    return `${s.echoStar ? '★' : '☆'} ${echoGoal}　${s.timeStar ? '★' : '☆'} ${t.seconds} 秒內`;
+    const echoGoal = tg.echoes === 0 ? t('不用回聲') : t('最多 {n} 個回聲', { n: tg.echoes });
+    return `${s.echoStar ? '★' : '☆'} ${echoGoal}　${s.timeStar ? '★' : '☆'} ${t('{s} 秒內', { s: tg.seconds })}`;
   }
 
   /** Today's level, same for everyone; playable even if not yet unlocked. */
@@ -260,9 +261,9 @@ export class Game {
     const r = this.dailyLog.get(d.day);
     const streak = this.dailyLog.streak(d.day);
     const def = LEVELS[d.levelIndex]!;
-    const head = d.gallery ? `今日挑戰 #${d.day}：週六玩家關卡` : `今日挑戰 #${d.day}：第 ${def.id} 關「${def.name}」`;
-    const done = r ? `，已完成 ${starText(r.stars)}` : '';
-    return head + done + (streak > 1 ? `，連續 ${streak} 天` : '');
+    const head = d.gallery ? t('今日挑戰 #{day}：週六玩家關卡', { day: d.day }) : t('今日挑戰 #{day}：第 {id} 關「{name}」', { day: d.day, id: def.id, name: levelName(def) });
+    const done = r ? t('，已完成 {stars}', { stars: starText(r.stars) }) : '';
+    return head + done + (streak > 1 ? t('，連續 {n} 天', { n: streak }) : '');
   }
 
   // ------------------------------------------------------------------ menus
@@ -304,16 +305,16 @@ export class Game {
   /** 上榜: the clear card's replay link goes into a prefilled issue; a workflow verifies it. */
   async submitRun(): Promise<void> {
     if (!this.rec.shareable) {
-      this.hud.banner('這一輪太長了，無法上榜');
+      this.hud.banner(t('這一輪太長了，無法上榜'));
       return;
     }
     const def = this.sim.level;
     const code = await encodeReplay(this.rec.snapshot());
     const replay = `https://s9606105.github.io/3Dgame/?level=${this.levelIndex + 1}#r=${code}`;
-    const url = scoreSubmitUrl(def.id, def.name, replay, this.curr.tick / 60);
+    const url = scoreSubmitUrl(def.id, levelName(def), replay, this.curr.tick / 60);
     // GitHub's issue form accepts long URLs, but browsers cap around 8 KB on some platforms.
     if (url.length > 8000) {
-      this.hud.banner('這段重播太長，無法直接上榜，請縮短錄製次數再試');
+      this.hud.banner(t('這段重播太長，無法直接上榜，請縮短錄製次數再試'));
       return;
     }
     window.open(url, '_blank', 'noopener');
@@ -332,7 +333,7 @@ export class Game {
       await this.playCustom(lv, 'link');
     } catch (err) {
       console.warn('gallery level rejected', err);
-      this.hud.banner('這一關的資料壞掉了，換一關試試');
+      this.hud.banner(t('這一關的資料壞掉了，換一關試試'));
       this.openGallery();
     }
   }
@@ -351,7 +352,7 @@ export class Game {
     this.audio.unlock();
     (document.getElementById('title-screen') as HTMLElement).hidden = true;
     this.hud.show();
-    this.hud.banner(this.sim?.level.name ?? LEVELS[this.levelIndex]!.name);
+    this.hud.banner(levelName(this.sim?.level ?? LEVELS[this.levelIndex]!));
   }
 
   openEditor(): void {
@@ -401,7 +402,7 @@ export class Game {
           } catch {
             /* not remembered; the monitor will find the same tier next time */
           }
-          this.hud.banner('畫面不夠流暢，已自動降低畫質', 2600);
+          this.hud.banner(t('畫面不夠流暢，已自動降低畫質'), 2600);
         }
         this.acc += dt;
         while (this.acc >= DT) {
@@ -448,7 +449,7 @@ export class Game {
     this.stage.followShadow(p.x, p.z);
     this.hud.update(this.curr, this.sim.level.maxEchoes);
     const tip = this.custom || this.driver ? null : this.coach.next(this.curr, this.input.isTouch);
-    this.hud.setHint(tip ?? this.sim.level.hint, tip !== null);
+    this.hud.setHint(tip ?? levelHint(this.sim.level), tip !== null);
     this.hud.setSolution(this.solutionAvailable);
     this.view.setGhost(this.ghostPose(alpha), this.time);
 
@@ -500,7 +501,7 @@ export class Game {
           this.next();
           break;
         case 'mute':
-          this.hud.banner(this.audio.toggleMute() ? '已靜音' : '音效開啟');
+          this.hud.banner(this.audio.toggleMute() ? t('已靜音') : t('音效開啟'));
           break;
       }
     }
@@ -591,26 +592,26 @@ export class Game {
       await this.loadLevel(this.levelIndex, await decodeReplay(code), 'solution');
     } catch (err) {
       console.warn(err);
-      this.hud.banner('這一關的解法暫時無法載入');
+      this.hud.banner(t('這一關的解法暫時無法載入'));
     }
   }
 
   /** Replay ran out of input without reaching the goal (should not happen for verified links). */
   private onReplayEnd(): void {
     this.phase = 'complete';
-    this.card.show({ kicker: '回放', title: this.sim.level.name, stats: '回放結束。', nextLabel: '換我挑戰', next: () => this.acceptChallenge() });
+    this.card.show({ kicker: t('回放'), title: levelName(this.sim.level), stats: t('回放結束。'), nextLabel: t('換我挑戰'), next: () => this.acceptChallenge() });
   }
 
   /** The usual share button: this run as a challenge link. */
-  private readonly shareRun = { label: '分享挑戰連結', action: () => void this.share() };
+  private readonly shareRun = { label: t('分享挑戰連結'), action: () => void this.share() };
 
   /** A verified friend's clear from a share link: show the challenge card. */
   offerChallenge(log: InputLog, result: ReplayResult, levelIndex: number): void {
     const def = LEVELS[levelIndex]!;
     this.challenge = { log, result, levelIndex };
     $('title-screen').hidden = true;
-    $('challenge-title').textContent = `挑戰：${def.name}`;
-    $('challenge-text').textContent = `朋友用了 ${(result.ticks / 60).toFixed(1)} 秒、${result.echoes} 個回聲通過第 ${def.id} 關「${def.name}」。你能更快嗎？`;
+    $('challenge-title').textContent = t('挑戰：{name}', { name: levelName(def) });
+    $('challenge-text').textContent = t('朋友用了 {s} 秒、{e} 個回聲通過第 {id} 關「{name}」。你能更快嗎？', { s: (result.ticks / 60).toFixed(1), e: result.echoes, id: def.id, name: levelName(def) });
     $('challenge-screen').hidden = false;
   }
 
@@ -619,8 +620,8 @@ export class Game {
     const def = LEVELS[levelIndex]!;
     this.relay = { log, levelIndex };
     $('title-screen').hidden = true;
-    $('relay-title').textContent = `接力：${def.name}`;
-    $('relay-text').textContent = `朋友在第 ${def.id} 關留下了 ${echoes} 個回聲（這關最多 ${def.maxEchoes} 個）。接下去，把這一關完成！`;
+    $('relay-title').textContent = t('接力：{name}', { name: levelName(def) });
+    $('relay-text').textContent = t('朋友在第 {id} 關留下了 {n} 個回聲（這關最多 {max} 個）。接下去，把這一關完成！', { id: def.id, n: echoes, max: def.maxEchoes });
     $('relay-screen').hidden = false;
   }
 
@@ -641,32 +642,32 @@ export class Game {
     this.acc = 0;
     this.sim.drainEvents();
     this.hud.update(this.curr, this.sim.level.maxEchoes);
-    this.hud.banner(`接棒！場上有 ${this.curr.echoes.length} 個朋友的回聲`, 2600);
+    this.hud.banner(t('接棒！場上有 {n} 個朋友的回聲', { n: this.curr.echoes.length }), 2600);
   }
 
   /** 接力: pass this session's echoes on as a link. */
   async shareRelay(): Promise<void> {
     if (this.phase !== 'playing' && this.phase !== 'complete' && this.phase !== 'menu') return;
     if (this.custom || this.driver) {
-      this.hud.banner(this.driver ? '回放中不能接力' : '自訂關卡暫時不能接力');
+      this.hud.banner(this.driver ? t('回放中不能接力') : t('自訂關卡暫時不能接力'));
       return;
     }
     if (this.sim.isRecording) {
-      this.hud.banner('先按 R 結束錄製，再傳給朋友');
+      this.hud.banner(t('先按 R 結束錄製，再傳給朋友'));
       return;
     }
     if (this.sim.echoCount < 1) {
-      this.hud.banner('先錄至少一個回聲，才有東西可以接力');
+      this.hud.banner(t('先錄至少一個回聲，才有東西可以接力'));
       return;
     }
     if (!this.rec.shareable) {
-      this.hud.banner('這一輪太長了，無法做成連結');
+      this.hud.banner(t('這一輪太長了，無法做成連結'));
       return;
     }
     const code = await encodeReplay(this.rec.snapshot());
     const def = this.sim.level;
     const url = `${location.origin}${location.pathname}?level=${this.levelIndex + 1}#R=${code}`;
-    await this.shareLink(`我在回聲島第 ${def.id} 關「${def.name}」留下了 ${this.sim.echoCount} 個回聲，換你接棒完成它！`, url);
+    await this.shareLink(t('我在回聲島第 {id} 關「{name}」留下了 {n} 個回聲，換你接棒完成它！', { id: def.id, name: levelName(def), n: this.sim.echoCount }), url);
   }
 
   acceptChallenge(): void {
@@ -693,21 +694,21 @@ export class Game {
    */
   async share(customText?: string): Promise<void> {
     if (!this.rec.shareable) {
-      this.hud.banner('這一輪太長了，無法做成連結');
+      this.hud.banner(t('這一輪太長了，無法做成連結'));
       return;
     }
     const code = await encodeReplay(this.rec.snapshot());
     const url = `${location.origin}${location.pathname}?level=${this.levelIndex + 1}#r=${code}`;
     const def = this.sim.level;
-    const text = customText ?? `我用 ${(this.curr.tick / 60).toFixed(1)} 秒通過了回聲島「${def.name}」，來挑戰我！`;
+    const text = customText ?? t('我用 {s} 秒通過了回聲島「{name}」，來挑戰我！', { s: (this.curr.tick / 60).toFixed(1), name: levelName(def) });
     try {
       if (this.input.isTouch && navigator.share) {
-        await navigator.share({ title: '回聲島挑戰', text, url });
+        await navigator.share({ title: t('回聲島挑戰'), text, url });
         return;
       }
       // Desktop: text and link together, so a paste into a chat carries both.
       await navigator.clipboard.writeText(customText ? `${text}\n${url}` : url);
-      this.hud.banner(customText ? '成績和挑戰連結已複製，貼給朋友吧' : '挑戰連結已複製，貼給朋友吧');
+      this.hud.banner(customText ? t('成績和挑戰連結已複製，貼給朋友吧') : t('挑戰連結已複製，貼給朋友吧'));
     } catch {
       const box = $('share-url') as HTMLInputElement;
       box.value = url;
@@ -733,10 +734,10 @@ export class Game {
       window.setTimeout(
         () =>
           this.card.show({
-            kicker: '解法',
-            title: def.name,
-            stats: `這是一種解法：${this.curr.echoes.length} 個回聲、最後一輪 ${secs.toFixed(1)} 秒。換你試試看？`,
-            nextLabel: '換我試試',
+            kicker: t('解法'),
+            title: levelName(def),
+            stats: t('這是一種解法：{n} 個回聲、最後一輪 {s} 秒。換你試試看？', { n: this.curr.echoes.length, s: secs.toFixed(1) }),
+            nextLabel: t('換我試試'),
             next: () => void this.loadLevel(this.levelIndex),
           }),
         900,
@@ -747,10 +748,10 @@ export class Game {
       window.setTimeout(
         () =>
           this.card.show({
-            kicker: '回放結束',
-            title: def.name,
-            stats: `朋友最後一輪用了 ${secs.toFixed(1)} 秒、${this.curr.echoes.length} 個回聲。看懂了嗎？`,
-            nextLabel: '換我挑戰',
+            kicker: t('回放結束'),
+            title: levelName(def),
+            stats: t('朋友最後一輪用了 {s} 秒、{n} 個回聲。看懂了嗎？', { s: secs.toFixed(1), n: this.curr.echoes.length }),
+            nextLabel: t('換我挑戰'),
             next: () => this.acceptChallenge(),
           }),
         900,
@@ -764,40 +765,40 @@ export class Game {
     const before = this.progress.stars(def.id);
     const rec = this.progress.record(def.id, secs, this.curr.echoes.length);
     const after = this.progress.stars(def.id);
-    const t = targetsFor(def.id);
+    const tg = targetsFor(def.id);
     // This run's stars, so a slow retry does not look like it earned the star from last time.
-    const run = scoreRun(t, this.curr.echoes.length, secs);
+    const run = scoreRun(tg, this.curr.echoes.length, secs);
     const vs = this.ghostFor(this.levelIndex) ? this.challenge!.result.ticks / 60 : null;
     const nextDef = LEVELS[this.levelIndex + 1];
     const last = nextDef === undefined;
     const islandDone = last || nextDef.island !== def.island;
     const used = this.curr.echoes.length;
     window.setTimeout(() => {
-      const best = rec.improved ? '新紀錄！' : `最佳 ${rec.best.toFixed(1)} 秒`;
+      const best = rec.improved ? t('新紀錄！') : t('最佳 {s} 秒', { s: rec.best.toFixed(1) });
       let stats = last
-        ? `你走完了全部 ${LEVELS.length} 關！最後一輪 ${secs.toFixed(1)} 秒（${best}）。更多島嶼正在路上。`
-        : `用了 ${used} 個回聲，最後一輪 ${secs.toFixed(1)} 秒（${best}）。`;
-      let kicker = islandDone ? '島嶼完成' : '通關';
+        ? t('你走完了全部 {n} 關！最後一輪 {s} 秒（{best}）。更多島嶼正在路上。', { n: LEVELS.length, s: secs.toFixed(1), best })
+        : t('用了 {n} 個回聲，最後一輪 {s} 秒（{best}）。', { n: used, s: secs.toFixed(1), best });
+      let kicker = islandDone ? t('島嶼完成') : t('通關');
       if (vs !== null) {
         const d = Math.abs(secs - vs).toFixed(1);
-        kicker = secs < vs ? '挑戰成功' : secs === vs ? '平手' : '差一點';
-        stats = `你 ${secs.toFixed(1)} 秒，朋友 ${vs.toFixed(1)} 秒。${secs < vs ? `快了 ${d} 秒！` : secs === vs ? '分毫不差！' : `慢了 ${d} 秒，再試一次？`}`;
+        kicker = secs < vs ? t('挑戰成功') : secs === vs ? t('平手') : t('差一點');
+        stats = t('你 {a} 秒，朋友 {b} 秒。', { a: secs.toFixed(1), b: vs.toFixed(1) }) + (secs < vs ? t('快了 {d} 秒！', { d }) : secs === vs ? t('分毫不差！') : t('慢了 {d} 秒，再試一次？', { d }));
       }
       const gained = after.count - before.count;
       this.card.show({
         kicker,
-        title: def.name,
+        title: levelName(def),
         stats,
-        nextLabel: last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關',
+        nextLabel: last ? t('從頭再玩') : islandDone ? t('前往下一座島') : t('下一關'),
         next: () => void this.loadLevel(this.levelIndex + 1),
         share: this.shareRun,
         ...(vs === null ? { submit: () => void this.submitRun() } : {}),
-        ...(t
+        ...(tg
           ? {
               stars: run.count,
               goals:
-                runGoalsText(t, run, used) +
-                (gained > 0 ? `　·　這關新拿到 ${gained} 顆星，目前 ${starText(after.count)}` : `　·　這關最佳 ${starText(after.count)}`),
+                runGoalsText(tg, run, used) +
+                (gained > 0 ? t('　·　這關新拿到 {n} 顆星，目前 {stars}', { n: gained, stars: starText(after.count) }) : t('　·　這關最佳 {stars}', { stars: starText(after.count) })),
             }
           : {}),
       });
@@ -812,26 +813,29 @@ export class Game {
   private onDailyComplete(d: Daily, secs: number): void {
     const def = this.sim.level;
     const used = this.curr.echoes.length;
-    const t = targetsFor(def.id);
-    const run = scoreRun(t, used, secs);
+    const tg = targetsFor(def.id);
+    const run = scoreRun(tg, used, secs);
     const result = { secs, echoes: used, stars: run.count };
     const improved = this.dailyLog.record(d.day, result);
     const best = this.dailyLog.get(d.day)!;
     const streak = this.dailyLog.streak(d.day);
-    const player = this.custom ? this.custom.lv.name || '玩家關卡' : undefined;
+    const player = this.custom ? this.custom.lv.name || t('玩家關卡') : undefined;
     window.setTimeout(() => {
-      const bestText = t ? `${starText(best.stars)} ${best.secs.toFixed(1)} 秒` : `${best.secs.toFixed(1)} 秒`;
-      const stats = `${used} 個回聲、${secs.toFixed(1)} 秒。${improved ? '' : `今天最佳 ${bestText}。`}${streak > 1 ? `連續 ${streak} 天！` : '明天會換一關。'}`;
+      const bestText = (tg ? `${starText(best.stars)} ` : '') + t('{s} 秒', { s: best.secs.toFixed(1) });
+      const stats =
+        t('{n} 個回聲、{s} 秒。', { n: used, s: secs.toFixed(1) }) +
+        (improved ? '' : t('今天最佳 {best}。', { best: bestText })) +
+        (streak > 1 ? t('連續 {n} 天！', { n: streak }) : t('明天會換一關。'));
       const text = shareText(d, def.id, best, streak, player);
       this.card.show({
-        kicker: player ? `每日挑戰 #${d.day} · 週六玩家關卡` : `每日挑戰 #${d.day}`,
-        title: player ?? def.name,
+        kicker: player ? t('每日挑戰 #{day} · 週六玩家關卡', { day: d.day }) : t('每日挑戰 #{day}', { day: d.day }),
+        title: player ?? levelName(def),
         stats,
-        nextLabel: '再挑戰一次',
+        nextLabel: t('再挑戰一次'),
         next: () => this.playDaily(),
         // A player level has no replay link of its own: share the text and the daily link.
-        share: { label: '分享成績', action: () => void (player ? this.shareLink(text, `${location.origin}${location.pathname}?daily`) : this.share(text)) },
-        ...(t ? { stars: run.count, goals: runGoalsText(t, run, used) } : {}),
+        share: { label: t('分享成績'), action: () => void (player ? this.shareLink(text, `${location.origin}${location.pathname}?daily`) : this.share(text)) },
+        ...(tg ? { stars: run.count, goals: runGoalsText(tg, run, used) } : {}),
       });
     }, 900);
   }
@@ -839,11 +843,11 @@ export class Game {
   private async shareLink(text: string, url: string): Promise<void> {
     try {
       if (this.input.isTouch && navigator.share) {
-        await navigator.share({ title: '回聲島', text, url });
+        await navigator.share({ title: t('回聲島'), text, url });
         return;
       }
       await navigator.clipboard.writeText(`${text}\n${url}`);
-      this.hud.banner('成績已複製，貼給朋友吧');
+      this.hud.banner(t('成績已複製，貼給朋友吧'));
     } catch {
       const box = $('share-url') as HTMLInputElement;
       box.value = url;
@@ -860,13 +864,13 @@ export class Game {
       if (source === 'editor') {
         this.editor.markCleared(lv);
         this.card.show({
-          kicker: '試玩通關',
+          kicker: t('試玩通關'),
           title: lv.name,
-          stats: `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。這一關確定過得了，現在可以分享了！`,
-          nextLabel: '回編輯器',
+          stats: t('用了 {n} 個回聲、{s} 秒。這一關確定過得了，現在可以分享了！', { n: used, s: secs.toFixed(1) }),
+          nextLabel: t('回編輯器'),
           next: () => this.openEditor(),
           share: {
-            label: '分享這一關',
+            label: t('分享這一關'),
             action: () => {
               this.openEditor();
               void this.editor.share();
@@ -875,12 +879,12 @@ export class Game {
         });
       } else {
         this.card.show({
-          kicker: '自訂關卡通關',
+          kicker: t('自訂關卡通關'),
           title: lv.name,
-          stats: `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。`,
-          nextLabel: '再玩一次',
+          stats: t('用了 {n} 個回聲、{s} 秒。', { n: used, s: secs.toFixed(1) }),
+          nextLabel: t('再玩一次'),
           next: () => void this.playCustom(lv, 'link'),
-          share: { label: '改編這一關', action: () => this.remixCustom() },
+          share: { label: t('改編這一關'), action: () => this.remixCustom() },
         });
       }
     }, 900);
@@ -890,8 +894,8 @@ export class Game {
   offerCustom(lv: CustomLevel): void {
     this.offered = lv;
     $('title-screen').hidden = true;
-    $('custom-title').textContent = lv.name || '自訂關卡';
-    $('custom-text').textContent = `${lv.hint ? lv.hint + ' ' : ''}最多 ${lv.echoes} 個回聲。`;
+    $('custom-title').textContent = lv.name || t('自訂關卡');
+    $('custom-text').textContent = `${lv.hint ? lv.hint + ' ' : ''}${t('最多 {n} 個回聲。', { n: lv.echoes })}`;
     $('custom-screen').hidden = false;
   }
 

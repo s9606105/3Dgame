@@ -4,8 +4,9 @@
  * Use case: hud.update(snapshot) each frame; it only touches the DOM when values change.
  */
 
-import { ISLAND_NAMES, LEVELS, type LevelDef } from '../sim/levels';
+import { LEVELS, type LevelDef } from '../sim/levels';
 import type { Snapshot } from '../sim/types';
+import { islandName, levelHint, levelName, t } from '../i18n/i18n';
 
 const $ = <T extends HTMLElement>(id: string) => {
   const el = document.getElementById(id);
@@ -42,7 +43,7 @@ export class Hud {
     if (on === this.solutionShown || !this.solutionBtn) return;
     this.solutionShown = on;
     this.solutionBtn.hidden = !on;
-    if (on) this.banner('卡住了嗎？右上角可以看解法', 2600);
+    if (on) this.banner(t('卡住了嗎？右上角可以看解法'), 2600);
   }
 
   hide(): void {
@@ -59,14 +60,14 @@ export class Hud {
 
   setLevel(def: LevelDef, _index: number, _total: number): void {
     if (def.island === 0) {
-      this.island.textContent = '自訂關卡';
+      this.island.textContent = t('自訂關卡');
     } else {
       const inIsland = LEVELS.filter((l) => l.island === def.island);
       const pos = inIsland.findIndex((l) => l.id === def.id) + 1;
-      this.island.textContent = `${ISLAND_NAMES[def.island] ?? ''} · ${pos} / ${inIsland.length}`;
+      this.island.textContent = `${islandName(def.island)} · ${pos} / ${inIsland.length}`;
     }
-    this.title.textContent = def.name;
-    this.hint.textContent = def.hint;
+    this.title.textContent = levelName(def);
+    this.hint.textContent = levelHint(def);
     this.lastKey = '';
   }
 
@@ -112,19 +113,19 @@ export class Hud {
     this.vignette.classList.toggle('on', rec !== null);
     if (rec) {
       this.ring.style.strokeDashoffset = String(RING * rec.progress);
-      this.recLabel.textContent = `錄製中 ${rec.secondsLeft.toFixed(1)} 秒`;
+      this.recLabel.textContent = t('錄製中 {s} 秒', { s: rec.secondsLeft.toFixed(1) });
     } else {
       this.ring.style.strokeDashoffset = String(RING);
       this.recLabel.textContent =
         maxEchoes === 0
-          ? '這一關不用回聲'
+          ? t('這一關不用回聲')
           : s.echoes.length >= maxEchoes
           ? this.touch
-            ? '回聲已滿：可按「刪除」'
-            : '回聲已滿：X 刪除、F 回溯'
+            ? t('回聲已滿：可按「刪除」')
+            : t('回聲已滿：X 刪除、F 回溯')
           : this.touch
-            ? '按「錄」錄製回聲'
-            : '按 R 錄製回聲';
+            ? t('按「錄」錄製回聲')
+            : t('按 R 錄製回聲');
     }
   }
 

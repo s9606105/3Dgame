@@ -14,6 +14,7 @@ import { PALETTE } from '../render/stage';
 import type { LevelDef } from '../sim/levels';
 import type { SimEvent } from '../sim/types';
 import type { Hud } from '../ui/hud';
+import { t } from '../i18n/i18n';
 
 export interface FeedbackDeps {
   audio: Audio;
@@ -51,21 +52,21 @@ export function playFeedback(e: SimEvent, d: FeedbackDeps): void {
       break;
     case 'recordStart':
       d.audio.play('recordStart');
-      d.hud.banner('● 錄製開始：8 秒');
+      d.hud.banner(t('● 錄製開始：8 秒'));
       break;
     case 'recordEnd':
       d.audio.play('recordEnd');
-      d.hud.banner('回聲誕生了');
+      d.hud.banner(t('回聲誕生了'));
       break;
     case 'recordCancel':
-      d.hud.banner('錄製取消');
+      d.hud.banner(t('錄製取消'));
       break;
     case 'echoFull':
       d.audio.play('deny');
-      d.hud.banner('這一關最多 ' + d.level.maxEchoes + ' 個回聲，按 X 刪除');
+      d.hud.banner(t('這一關最多 {n} 個回聲，按 X 刪除', { n: d.level.maxEchoes }));
       break;
     case 'echoDelete':
-      d.hud.banner('已刪除上一個回聲');
+      d.hud.banner(t('已刪除上一個回聲'));
       break;
     case 'platePress':
       d.audio.play('plateOn');
@@ -95,7 +96,7 @@ export function playFeedback(e: SimEvent, d: FeedbackDeps): void {
       d.audio.play('door');
       break;
     case 'fall':
-      d.hud.banner('掉下去了，回到起點');
+      d.hud.banner(t('掉下去了，回到起點'));
       break;
     case 'grab':
       d.audio.play('plateOn');
@@ -106,7 +107,7 @@ export function playFeedback(e: SimEvent, d: FeedbackDeps): void {
       break;
     case 'grabDeny':
       d.audio.play('deny');
-      d.hud.banner(d.held >= 0 ? '前面放不下' : '附近沒有箱子');
+      d.hud.banner(d.held >= 0 ? t('前面放不下') : t('附近沒有箱子'));
       break;
   }
 }

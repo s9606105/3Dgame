@@ -9,6 +9,7 @@
  */
 
 import { LEVELS } from '../sim/levels';
+import { t } from '../i18n/i18n';
 
 /** Day #1. */
 const LAUNCH = Date.UTC(2026, 11, 3);
@@ -181,8 +182,8 @@ export function shareText(d: Daily, levelId: string, r: DailyResult, streak: num
   const stars = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
   const [, m, dd] = d.date.split('-');
   return [
-    `回聲島 每日挑戰 #${d.day}（${Number(m)}/${Number(dd)}）`,
-    playerLevel ? `週六玩家關卡「${playerLevel}」 ✓` : `第 ${levelId} 關 ${stars}`,
-    `回聲 ${r.echoes} 個 · ${r.secs.toFixed(1)} 秒${streak > 1 ? ` · 連續 ${streak} 天` : ''}`,
+    t('回聲島 每日挑戰 #{day}（{m}/{d}）', { day: d.day, m: Number(m), d: Number(dd) }),
+    playerLevel ? t('週六玩家關卡「{name}」 ✓', { name: playerLevel }) : t('第 {id} 關 {stars}', { id: levelId, stars }),
+    t('回聲 {n} 個 · {s} 秒', { n: r.echoes, s: r.secs.toFixed(1) }) + (streak > 1 ? t(' · 連續 {n} 天', { n: streak }) : ''),
   ].join('\n');
 }

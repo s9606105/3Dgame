@@ -5,6 +5,7 @@
  */
 
 import { CHARACTERS, character } from '../render/characters';
+import { t } from '../i18n/i18n';
 
 export class CharacterSelect {
   private readonly screen = document.getElementById('character-screen') as HTMLElement;
@@ -45,10 +46,10 @@ export class CharacterSelect {
       dot.style.background = c.swatch;
       const name = document.createElement('span');
       name.className = 'char-name';
-      name.textContent = c.name;
+      name.textContent = t(c.name);
       const blurb = document.createElement('span');
       blurb.className = 'char-blurb';
-      blurb.textContent = c.blurb;
+      blurb.textContent = t(c.blurb);
       b.append(dot, name, blurb);
       b.addEventListener('click', () => {
         this.onPick(c.id);

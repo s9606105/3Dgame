@@ -12,6 +12,7 @@
  */
 
 import { REPO } from './gallery';
+import { t } from '../i18n/i18n';
 
 export interface ScoreEntry {
   /** GitHub login of the submitter. */
@@ -112,7 +113,7 @@ export async function fetchBoard(fetcher: typeof fetch = fetch.bind(globalThis))
     }
     return { board, error: null };
   } catch {
-    return { board: emptyBoard(), error: '連不上排行榜，等一下再看' };
+    return { board: emptyBoard(), error: t('連不上排行榜，等一下再看') };
   }
 }
 
@@ -123,13 +124,14 @@ export async function fetchBoard(fetcher: typeof fetch = fetch.bind(globalThis))
  */
 export function scoreSubmitUrl(levelId: string, levelName: string, replayUrl: string, secs: number): string {
   const body = [
-    `我想上傳第 ${levelId} 關「${levelName}」的成績（約 ${secs.toFixed(1)} 秒）。`,
+    t('我想上傳第 {id} 關「{name}」的成績（約 {s} 秒）。', { id: levelId, name: levelName, s: secs.toFixed(1) }),
     '',
     replayUrl,
     '',
-    '（請不要改上面的連結。機器人會重跑這段重播來驗證成績，幾分鐘內會回覆名次。）',
+    t('（請不要改上面的連結。機器人會重跑這段重播來驗證成績，幾分鐘內會回覆名次。）'),
   ].join('\n');
-  const q = new URLSearchParams({ title: `[成績] ${levelId} ${secs.toFixed(1)} 秒`, body });
+  // The "[成績]" prefix is what the workflow matches: never translated.
+  const q = new URLSearchParams({ title: `[成績] ${levelId} ${t('{s} 秒', { s: secs.toFixed(1) })}`, body });
   return `https://github.com/${REPO}/issues/new?${q.toString()}`;
 }
 

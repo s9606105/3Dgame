@@ -16,7 +16,8 @@ const server = await preview({ preview: { port: 4317, strictPort: true }, logLev
 const base = 'http://localhost:4317/';
 // CI runners render with a slow software GPU: SHOT_QUALITY=low skips bloom and shadows there.
 const q = process.env.SHOT_QUALITY ? `&quality=${process.env.SHOT_QUALITY}` : '';
-const url = (query) => `${base}?${query}${q}`;
+// Pin Chinese for the main run (headless Chromium reports en-US); the English pass sets lang=en.
+const url = (query) => `${base}?${query}&lang=zh${q}`;
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
@@ -308,6 +309,27 @@ try {
   await friend.waitForTimeout(1500);
   await friend.screenshot({ path: `${out}/editor-friend.png` });
   await friend.close();
+
+  // English: title, the 1-1 coach, the play diary, then the menu switch back to Chinese.
+  await page.goto(`${base}?level=1&lang=en${q}`);
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  if ((await page.textContent('#start-btn')) !== 'Start') errors.push('en: start button not translated');
+  if ((await page.getAttribute('html', 'lang')) !== 'en') errors.push('en: html lang not set');
+  await page.screenshot({ path: `${out}/en-title.png` });
+  await page.goto(`${base}?level=1&autostart&lang=en${q}`);
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(800);
+  const coach = await page.textContent('#hud-hint.coach');
+  if (!coach?.startsWith('First, walk onto the yellow plate')) errors.push(`en: unexpected coach text ${coach}`);
+  if ((await page.textContent('#hud-title')) !== 'Awakening') errors.push('en: level name not translated');
+  await page.screenshot({ path: `${out}/en-coach.png` });
+  await page.click('#playtest-hud-btn');
+  await page.waitForSelector('#playtest-screen:not([hidden]) #playtest-list li');
+  await page.screenshot({ path: `${out}/en-playtest.png` });
+  await page.click('#playtest-close');
+  await Promise.all([page.waitForURL(/lang=zh/), page.click('#lang-hud-btn')]);
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  if ((await page.textContent('#lang-btn')) !== 'English') errors.push('lang: switch back to Chinese failed');
 
   for (const lvl of [3, 9, 15, 19, 25, 30, 35, 36, 38, 40, 43, 45, 46, 49, 50, 51, 52, 53, 54, 55]) {
     await page.goto(url(`level=${lvl}&autostart`));

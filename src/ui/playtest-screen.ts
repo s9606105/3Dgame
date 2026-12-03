@@ -8,6 +8,7 @@
 import { REPO } from '../game/gallery';
 import type { PlaytestLog } from '../game/playtest';
 import { LEVELS } from '../sim/levels';
+import { levelName, t } from '../i18n/i18n';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const URL_MAX = 7500;
@@ -28,7 +29,7 @@ export class PlaytestScreen {
     $('playtest-clear').addEventListener('click', () => {
       this.log.reset();
       this.render();
-      this.note.textContent = '紀錄已清除。';
+      this.note.textContent = t('紀錄已清除。');
     });
   }
 
@@ -40,7 +41,7 @@ export class PlaytestScreen {
     this.log.flushTime();
     this.screen.hidden = false;
     document.exitPointerLock?.();
-    this.note.textContent = '只存在這個瀏覽器裡，不會自動上傳。想幫忙改進遊戲，可以複製或回報給作者。';
+    this.note.textContent = t('只存在這個瀏覽器裡，不會自動上傳。想幫忙改進遊戲，可以複製或回報給作者。');
     this.render();
   }
 
@@ -49,7 +50,7 @@ export class PlaytestScreen {
     if (!rows.length) {
       const p = document.createElement('p');
       p.className = 'note';
-      p.textContent = '還沒有紀錄。玩幾關之後再來看看。';
+      p.textContent = t('還沒有紀錄。玩幾關之後再來看看。');
       this.list.replaceChildren(p);
       return;
     }
@@ -63,11 +64,12 @@ export class PlaytestScreen {
       mark.textContent = s.clears ? '✓' : '…';
       const name = document.createElement('span');
       name.className = 'who';
-      name.textContent = `${id} ${def?.name ?? ''}`;
-      const t = document.createElement('span');
-      t.className = 'time';
-      t.textContent = `${Math.round(s.ms / 60_000)} 分 · 重來 ${s.restarts} · 回溯 ${s.rewinds} · 掉落 ${s.falls}${s.solutions ? ' · 看過解法' : ''}`;
-      li.append(mark, name, t);
+      name.textContent = `${id} ${def ? levelName(def) : ''}`;
+      const time = document.createElement('span');
+      time.className = 'time';
+      time.textContent =
+        t('{m} 分 · 重來 {r} · 回溯 {w} · 掉落 {f}', { m: Math.round(s.ms / 60_000), r: s.restarts, w: s.rewinds, f: s.falls }) + (s.solutions ? t(' · 看過解法') : '');
+      li.append(mark, name, time);
       ol.append(li);
     }
     this.list.replaceChildren(ol);
@@ -76,9 +78,9 @@ export class PlaytestScreen {
   private async copy(): Promise<void> {
     try {
       await navigator.clipboard.writeText(this.log.report(this.version));
-      this.note.textContent = '已複製，貼給作者就好。';
+      this.note.textContent = t('已複製，貼給作者就好。');
     } catch {
-      this.note.textContent = '瀏覽器不允許複製，請改用「回報到 GitHub」。';
+      this.note.textContent = t('瀏覽器不允許複製，請改用「回報到 GitHub」。');
     }
   }
 
@@ -86,7 +88,7 @@ export class PlaytestScreen {
     let body = this.log.report(this.version);
     const make = (b: string) => `https://github.com/${REPO}/issues/new?${new URLSearchParams({ title: '[試玩] 試玩紀錄', body: b, labels: 'playtest' }).toString()}`;
     // Very long diaries: keep the readable table, drop the raw JSON.
-    if (make(body).length > URL_MAX) body = body.slice(0, body.indexOf('```json')) + '（完整紀錄太長，請用「複製紀錄」貼在下面）';
+    if (make(body).length > URL_MAX) body = body.slice(0, body.indexOf('```json')) + t('（完整紀錄太長，請用「複製紀錄」貼在下面）');
     window.open(make(body), '_blank', 'noopener');
   }
 

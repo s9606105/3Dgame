@@ -9,6 +9,7 @@
  */
 
 import par from './par.json';
+import { t as tr } from '../i18n/i18n';
 
 export interface Targets {
   /** Clear with at most this many echoes. */
@@ -84,6 +85,6 @@ export function scoreRun(t: Targets | null, echoes: number, secs: number): RunSc
 
 /** "✓ 最多 1 個回聲（你用了 2 個）　✗ 25 秒內" */
 export function runGoalsText(t: Targets, run: RunScore, used: number): string {
-  const echoGoal = t.echoes === 0 ? '不用回聲' : `最多 ${t.echoes} 個回聲`;
-  return `${run.echo ? '✓' : '✗'} ${echoGoal}（你用了 ${used} 個）　${run.time ? '✓' : '✗'} ${t.seconds} 秒內`;
+  const echoGoal = t.echoes === 0 ? tr('不用回聲') : tr('最多 {n} 個回聲', { n: t.echoes });
+  return `${run.echo ? '✓' : '✗'} ${echoGoal}${tr('（你用了 {n} 個）', { n: used })}　${run.time ? '✓' : '✗'} ${tr('{s} 秒內', { s: t.seconds })}`;
 }

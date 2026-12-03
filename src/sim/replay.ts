@@ -287,7 +287,7 @@ function unpack(bytes: Uint8Array): InputLog {
   return { levelId, mx, mz, jump, length, actions };
 }
 
-async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream, limit: number): Promise<Uint8Array> {
+export async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream, limit: number): Promise<Uint8Array> {
   const out = new Blob([data as BlobPart]).stream().pipeThrough(stream);
   const reader = out.getReader();
   const parts: Uint8Array[] = [];
@@ -312,13 +312,13 @@ async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionS
   return all;
 }
 
-function toBase64Url(b: Uint8Array): string {
+export function toBase64Url(b: Uint8Array): string {
   let s = '';
   for (const c of b) s += String.fromCharCode(c);
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(s: string): Uint8Array {
+export function fromBase64Url(s: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error('replay: bad characters');
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
   const b = new Uint8Array(bin.length);

@@ -34,6 +34,10 @@ export class Hud {
     this.root.hidden = false;
   }
 
+  hide(): void {
+    this.root.hidden = true;
+  }
+
   private touch = false;
 
   setTouch(on: boolean): void {
@@ -43,9 +47,13 @@ export class Hud {
   }
 
   setLevel(def: LevelDef, _index: number, _total: number): void {
-    const inIsland = LEVELS.filter((l) => l.island === def.island);
-    const pos = inIsland.findIndex((l) => l.id === def.id) + 1;
-    this.island.textContent = `${ISLAND_NAMES[def.island] ?? ''} · ${pos} / ${inIsland.length}`;
+    if (def.island === 0) {
+      this.island.textContent = '自訂關卡';
+    } else {
+      const inIsland = LEVELS.filter((l) => l.island === def.island);
+      const pos = inIsland.findIndex((l) => l.id === def.id) + 1;
+      this.island.textContent = `${ISLAND_NAMES[def.island] ?? ''} · ${pos} / ${inIsland.length}`;
+    }
     this.title.textContent = def.name;
     this.hint.textContent = def.hint;
     this.lastKey = '';

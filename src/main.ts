@@ -9,7 +9,9 @@ import { Input } from './core/input';
 import { $, Game, TIER_KEY } from './game/game';
 import { handleLinks } from './game/links';
 import { Stage } from './render/stage';
+import { initPhysics } from './sim/sim';
 import { LEVELS } from './sim/levels';
+import { CharacterSelect } from './ui/character-select';
 import { Editor } from './ui/editor';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
@@ -17,6 +19,15 @@ import { Progress } from './ui/progress';
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
+  // The title card is plain HTML and shows at once; keep its buttons honest until the game is ready.
+  const startBtn = document.getElementById('start-btn') as HTMLButtonElement | null;
+  if (startBtn) {
+    startBtn.disabled = true;
+    startBtn.textContent = '載入中…';
+  }
+  // Start the physics WASM download now, in parallel with renderer setup (it is the largest file).
+  const physics = initPhysics();
+  physics.catch(() => undefined); // surfaced below when awaited
   try {
     let savedTier = 0;
     try {
@@ -25,20 +36,30 @@ async function boot(): Promise<void> {
       /* storage blocked: start at full quality */
     }
     const stage = await Stage.create(canvas, savedTier);
+    try {
+      await physics;
+    } catch (err) {
+      throw Object.assign(new Error('physics failed to load'), { cause: err, network: true });
+    }
     const input = new Input(canvas);
     const hud = new Hud();
     const audio = new Audio();
     const progress = Progress.load();
     const levels = new LevelSelect(progress);
     const editor = new Editor();
-    hud.setTech(`${stage.backend} · v1.0`);
+    const characters = new CharacterSelect();
+    hud.setTech(`${stage.backend} · v1.1`);
     hud.setTouch(input.isTouch);
-    const game = new Game(stage, input, hud, audio, progress, levels, editor);
+    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters);
 
     const params = new URLSearchParams(location.search);
     const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
     await game.loadLevel(Number.isFinite(fromUrl) ? Math.max(0, Math.min(LEVELS.length - 1, fromUrl)) : 0);
 
+    if (startBtn) {
+      startBtn.disabled = false;
+      startBtn.textContent = '開始遊戲';
+    }
     document.getElementById('start-btn')?.addEventListener('click', () => {
       game.start();
       canvas.requestPointerLock?.()?.catch?.(() => undefined);
@@ -61,6 +82,9 @@ async function boot(): Promise<void> {
         $('progress-note').textContent = '請手動複製下面的連結保存。';
       }
     });
+    for (const id of ['character-btn', 'character-hud-btn']) {
+      document.getElementById(id)?.addEventListener('click', () => game.openCharacters());
+    }
     document.getElementById('solution-btn')?.addEventListener('click', () => void game.watchSolution());
     document.getElementById('custom-play')?.addEventListener('click', () => game.playOffered());
     document.getElementById('custom-make')?.addEventListener('click', () => game.remixCustom());
@@ -80,8 +104,9 @@ async function boot(): Promise<void> {
     console.error(err);
     const screen = document.getElementById('error-screen') as HTMLElement;
     (document.getElementById('title-screen') as HTMLElement).hidden = true;
-    (document.getElementById('error-text') as HTMLElement).textContent =
-      '你的瀏覽器無法建立 3D 畫面（需要 WebGPU 或 WebGL 2）。請改用最新版 Chrome、Edge、Firefox 或 Safari。';
+    (document.getElementById('error-text') as HTMLElement).textContent = (err as { network?: boolean }).network
+      ? '物理引擎下載失敗，可能是網路不穩。請重新整理頁面再試一次。'
+      : '你的瀏覽器無法建立 3D 畫面（需要 WebGPU 或 WebGL 2）。請改用最新版 Chrome、Edge、Firefox 或 Safari。';
     screen.hidden = false;
   }
 }

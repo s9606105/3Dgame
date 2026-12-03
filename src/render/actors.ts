@@ -1,10 +1,12 @@
 /**
  * MODULE: render/actors
- * Purpose: The "light traveller" character mesh, used for the player and (ghosted) for echoes.
+ * Purpose: The character mesh (current pick from render/characters), for the player and,
+ *          ghosted, for echoes and a friend's challenge ghost: your echoes look like you.
  * Use case: makeActor() once per actor; call actor.pose() every frame with interpolated data.
  */
 
 import * as THREE from 'three/webgpu';
+import { character } from './characters';
 import { PALETTE } from './stage';
 
 export interface Actor {
@@ -28,6 +30,7 @@ const SCARF = new THREE.TorusGeometry(0.33, 0.06, 8, 24);
  * @return {Actor}
  */
 export function makeActor(kind: 'player' | 'echo' | 'ghost'): Actor {
+  const ch = character();
   const ghost = kind !== 'player';
   const tint = kind === 'ghost' ? 0xffc94a : PALETTE.echo;
   const bodyMat = ghost
@@ -40,13 +43,13 @@ export function makeActor(kind: 'player' | 'echo' | 'ghost'): Actor {
         depthWrite: false,
         roughness: 0.4,
       })
-    : new THREE.MeshStandardMaterial({ color: PALETTE.playerBody, roughness: 0.55 });
+    : new THREE.MeshStandardMaterial({ color: ch.body, roughness: 0.55 });
   const eyeMat = ghost
     ? new THREE.MeshBasicMaterial({ color: 0xffffff })
     : new THREE.MeshStandardMaterial({ color: 0x2b2640, roughness: 0.3 });
-  const glow = ghost ? 0xffffff : PALETTE.playerCore;
+  const glow = ghost ? 0xffffff : ch.core;
   const glowMat = new THREE.MeshStandardMaterial({ color: glow, emissive: glow, emissiveIntensity: ghost ? 1.2 : 2.2 });
-  const scarfMat = ghost ? bodyMat : new THREE.MeshStandardMaterial({ color: 0xff7a59, roughness: 0.7 });
+  const scarfMat = ghost ? bodyMat : new THREE.MeshStandardMaterial({ color: ch.scarf, roughness: 0.7 });
 
   const root = new THREE.Group();
   const rig = new THREE.Group(); // animated child: lean / squash without touching root transform
@@ -77,13 +80,21 @@ export function makeActor(kind: 'player' | 'echo' | 'ghost'): Actor {
   const stalk = new THREE.Mesh(STALK, scarfMat === bodyMat ? bodyMat : new THREE.MeshStandardMaterial({ color: 0x6b5a7a }));
   stalk.position.set(0, 1.47, 0.02);
   stalk.rotation.x = -0.2;
-  rig.add(stalk);
   const bulb = new THREE.Mesh(BULB, glowMat);
   bulb.position.set(0, 1.6, 0.05);
-  rig.add(bulb);
+  if (ch.antenna) rig.add(stalk, bulb);
+
+  // Accessories: real colours on the player, the translucent echo/ghost look otherwise.
+  const extras = new THREE.Group();
+  ch.extras?.(extras, (color, lit) => (ghost ? (lit ? glowMat : bodyMat) : new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...(lit ? { emissive: color, emissiveIntensity: 1.2 } : {}) })));
+  extras.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = !ghost;
+  });
+  rig.add(extras);
 
   if (ghost) {
     for (const m of [body, scarf, core, bulb]) m.renderOrder = 2;
+    extras.traverse((o) => void (o.renderOrder = 2));
   }
 
   let squash = 1;

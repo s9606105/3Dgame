@@ -64,7 +64,7 @@ const std = (hex: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85, ...extra });
 
 export class LevelView {
-  readonly player: Actor;
+  player: Actor;
   private ghost: Actor | null = null;
   private readonly echoes: Actor[] = [];
   private readonly boxes: THREE.Object3D[] = [];
@@ -595,6 +595,23 @@ export class LevelView {
     this.ghost.root.visible = true;
     this.ghost.pose(p.x, p.y, p.z, p.yaw, p.speed, 0, p.grounded, time);
     this.ghost.setDim(0.75);
+  }
+
+  /**
+   * Rebuilds the player, echoes and ghost with the current character (picked mid-level).
+   * Echo and ghost meshes are recreated lazily by update() / setGhost().
+   */
+  refreshCharacter(): void {
+    const old = this.player.root;
+    this.player = makeActor('player');
+    this.player.root.position.copy(old.position);
+    this.player.root.rotation.copy(old.rotation);
+    old.parent?.add(this.player.root);
+    old.removeFromParent();
+    for (const e of this.echoes) e.root.removeFromParent();
+    this.echoes.length = 0;
+    this.ghost?.root.removeFromParent();
+    this.ghost = null;
   }
 
   /** World position of the goal ring centre (for particles). */

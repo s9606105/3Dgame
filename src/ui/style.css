@@ -290,6 +290,12 @@ kbd {
   transition: transform 0.15s;
 }
 
+.card button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+  transform: none;
+}
+
 .card button:hover {
   transform: translateY(-2px);
 }
@@ -866,5 +872,68 @@ body.touch #hud-echo {
   .ed-color {
     width: 30px;
     height: 30px;
+  }
+}
+
+/* ---------------------------------------------------------------- characters */
+
+.screen.sheet {
+  place-items: end center;
+  background: linear-gradient(to bottom, transparent 40%, rgba(40, 30, 80, 0.45));
+}
+
+.screen.sheet .card {
+  padding: 22px 24px 20px;
+}
+
+.char-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.card .char-grid button.char-card {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  border: 2px solid #ece6fa;
+  box-shadow: none;
+  font-size: 15px;
+}
+
+.card .char-grid button.char-card[aria-pressed='true'] {
+  border-color: #ff9f43;
+  background: #fff6ec;
+}
+
+.char-dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(42, 36, 64, 0.15);
+}
+
+.char-name {
+  font-weight: 800;
+}
+
+.char-blurb {
+  font-size: 11px;
+  font-weight: 500;
+  color: #8a84a0;
+  line-height: 1.4;
+}
+
+@media (max-width: 520px) {
+  .char-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .char-blurb {
+    display: none;
   }
 }

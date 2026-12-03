@@ -29,6 +29,8 @@ import {
 } from '../sim/replay';
 import { DT, Sim, initPhysics } from '../sim/sim';
 import type { ActorPose, SimEvent, Snapshot } from '../sim/types';
+import { setCharacter } from '../render/characters';
+import { CharacterSelect } from '../ui/character-select';
 import { Editor } from '../ui/editor';
 import { Hud } from '../ui/hud';
 import { LevelSelect } from '../ui/level-select';
@@ -91,7 +93,16 @@ export class Game {
     private readonly progress: Progress,
     private readonly levels: LevelSelect,
     private readonly editor: Editor,
+    private readonly characters: CharacterSelect,
   ) {
+    characters.onPick = (id) => {
+      setCharacter(id);
+      this.view.refreshCharacter();
+    };
+    characters.onClose = () => {
+      if (this.phase === 'title') $('title-screen').hidden = false;
+      if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
+    };
     editor.onPlay = (lv) => {
       if (this.beforeEditor === 'title') this.start();
       this.phase = 'playing';
@@ -165,6 +176,13 @@ export class Game {
     } finally {
       this.loading = false;
     }
+  }
+
+  openCharacters(): void {
+    if (this.phase === 'editor') return;
+    if (this.phase === 'playing') this.phase = 'menu';
+    $('title-screen').hidden = true;
+    this.characters.open();
   }
 
   openLevels(): void {
@@ -295,7 +313,7 @@ export class Game {
         else this.openLevels();
         continue;
       }
-      if (this.levels.isOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
+      if (this.levels.isOpen || this.characters.isOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
       if (this.phase === 'title') {
         this.start();
         continue;

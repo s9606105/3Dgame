@@ -42,6 +42,15 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/0-title.png` });
 
+  // Character picker from the title bar: pick the fox, see it live, close back to the title.
+  await page.click('#character-btn');
+  await page.click('#character-list .char-card:nth-child(2)');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}/characters.png` });
+  await page.click('#character-close');
+  if (await page.isHidden('#title-screen')) throw new Error('title screen not restored after character picker');
+  await page.evaluate(() => localStorage.removeItem('echo-isles-character'));
+
   // Level 1: record an echo on the plate, then walk through the open door.
   await page.goto(url('level=1&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });

@@ -41,6 +41,7 @@
 
       <nav id="hud-bar">
         <button id="solution-btn" type="button" hidden aria-label="看這一關的解法">看解法</button>
+        <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
         <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
         <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
       </nav>
@@ -56,6 +57,7 @@
         <div class="actions">
           <button id="start-btn" type="button">開始遊戲</button>
           <button id="levels-btn" type="button" class="secondary">選擇關卡</button>
+          <button id="character-btn" type="button" class="secondary">選擇角色</button>
           <button id="editor-btn" type="button" class="secondary">關卡編輯器</button>
         </div>
         <ul class="how">
@@ -105,6 +107,16 @@
         </div>
         <p class="note" id="progress-note">進度存在這個瀏覽器裡。按「備份進度」得到一個連結，在新手機或清除資料後打開它就能還原。</p>
         <input id="progress-url" type="text" readonly hidden aria-label="進度備份連結" />
+      </div>
+    </section>
+
+    <section id="character-screen" class="screen sheet" hidden>
+      <div class="card wide">
+        <p class="kicker">CHARACTERS</p>
+        <h2 class="small">選擇角色</h2>
+        <div id="character-list" class="char-grid"></div>
+        <p class="note">每個角色手感都一樣，只是外觀不同；你的回聲也會變成同一個角色。</p>
+        <button id="character-close" type="button">好了</button>
       </div>
     </section>
 

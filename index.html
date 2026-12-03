@@ -42,11 +42,14 @@
 
       <nav id="hud-bar">
         <button id="solution-btn" type="button" hidden aria-label="看這一關的解法">看解法</button>
-        <button id="daily-hud-btn" type="button" aria-label="每日挑戰">每日</button>
-        <button id="gallery-hud-btn" type="button" aria-label="玩家關卡庫">關卡庫</button>
-        <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
-        <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
-        <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+        <button id="hud-more" type="button" aria-expanded="false" aria-controls="hud-menu">☰ 選單</button>
+        <div id="hud-menu">
+          <button id="daily-hud-btn" type="button" aria-label="每日挑戰">每日</button>
+          <button id="gallery-hud-btn" type="button" aria-label="玩家關卡庫">關卡庫</button>
+          <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
+          <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
+          <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+        </div>
       </nav>
       <div id="banner" role="status" aria-live="polite"></div>
       <div id="tech"></div>

@@ -36,6 +36,7 @@ body {
 #hud {
   position: fixed;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
 }
 
@@ -227,6 +228,7 @@ kbd {
 .screen {
   position: fixed;
   inset: 0;
+  z-index: 5;
   display: grid;
   place-items: center;
   padding: 16px;
@@ -393,6 +395,7 @@ body.touch #hud-hint {
 .touch-ui {
   position: fixed;
   inset: 0;
+  z-index: 1; /* layers: touch controls 1 < HUD 2 < menus/screens 5 < editor 20 */
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -599,6 +602,45 @@ body:not(.has-boxes) .btn-grab {
 
 #hud-bar button[hidden] {
   display: none;
+}
+
+#hud-menu {
+  display: flex;
+  gap: 8px;
+}
+
+#hud-more {
+  display: none;
+}
+
+/* Phones and narrow windows: one 選單 button opens the feature list as a drop-down. */
+@media (max-width: 900px), (pointer: coarse) {
+  #hud-bar #hud-more {
+    display: block;
+  }
+  #hud-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 120px;
+  }
+  #hud-bar.open #hud-menu {
+    display: flex;
+  }
+  #hud-menu {
+    padding: 8px;
+    border-radius: 18px;
+    background: rgba(30, 26, 54, 0.92);
+    box-shadow: 0 10px 30px rgba(20, 10, 50, 0.45);
+  }
+  #hud-menu button {
+    padding: 12px 18px;
+    font-size: 15px;
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 #hud-bar button {

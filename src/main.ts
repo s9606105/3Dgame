@@ -50,7 +50,7 @@ async function boot(): Promise<void> {
     const editor = new Editor();
     const characters = new CharacterSelect();
     const gallery = new GalleryScreen();
-    hud.setTech(`${stage.backend} · v1.2`);
+    hud.setTech(`${stage.backend} · v1.3`);
     hud.setTouch(input.isTouch);
     const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery);
 
@@ -102,6 +102,16 @@ async function boot(): Promise<void> {
     document.getElementById('levels-btn')?.addEventListener('click', () => game.openLevels());
     document.getElementById('menu-btn')?.addEventListener('click', () => game.openLevels());
     canvas.addEventListener('pointerdown', () => hud.setTouch(input.isTouch));
+    // Phone menu drop-down: toggled by 選單, closed by picking an item or touching the game.
+    const bar = $('hud-bar');
+    const more = $('hud-more');
+    const setMenu = (open: boolean) => {
+      bar.classList.toggle('open', open);
+      more.setAttribute('aria-expanded', String(open));
+    };
+    more.addEventListener('click', () => setMenu(!bar.classList.contains('open')));
+    $('hud-menu').addEventListener('click', () => setMenu(false));
+    canvas.addEventListener('pointerdown', () => setMenu(false));
     if (params.has('autostart')) game.start();
     if (params.has('editor')) game.openEditor();
     if (params.has('daily')) game.playDaily();
@@ -122,3 +132,10 @@ async function boot(): Promise<void> {
 }
 
 void boot();
+
+// Offline + instant repeat visits (production builds only; the dev server must not be cached).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err: unknown) => console.warn('service worker not registered', err));
+  });
+}

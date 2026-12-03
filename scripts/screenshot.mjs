@@ -146,6 +146,14 @@ try {
   await mp.waitForTimeout(1500);
   if (await mp.isHidden('.btn-grab')) errors.push('touch: grab button hidden on a crate level');
   await mp.screenshot({ path: `${out}/6-phone-crates.png` });
+  // Phone menu: one 選單 button opens the feature list.
+  if (await mp.isVisible('#daily-hud-btn')) errors.push('phone: menu items should be folded into 選單');
+  await mp.click('#hud-more');
+  await mp.waitForSelector('#daily-hud-btn', { state: 'visible' });
+  await mp.screenshot({ path: `${out}/6-phone-menu.png` });
+  await mp.click('#character-hud-btn');
+  await mp.waitForSelector('#character-screen:not([hidden])');
+  if (await mp.isVisible('#daily-hud-btn')) errors.push('phone: menu should close after picking an item');
   await phone.close();
 
   // Community gallery: GitHub answered with one approved level (stubbed, so the test does not

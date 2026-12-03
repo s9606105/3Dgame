@@ -24,6 +24,7 @@ import {
   type ReplayAction,
   type ReplayResult,
   applyAction,
+  applyRelay,
   decodeReplay,
   encodeReplay,
 } from '../sim/replay';
@@ -41,7 +42,8 @@ import { LevelSelect } from '../ui/level-select';
 import { Progress } from '../ui/progress';
 import { runGoalsText, scoreRun, starText, targetsFor } from '../sim/stars';
 import { ResultCard } from '../ui/result-card';
-import { type Daily, DailyLog, dailyFor, shareText } from './daily';
+import { type Daily, DailyLog, dailyFor, pickGalleryDaily, shareText } from './daily';
+import { loadGallery } from './gallery';
 
 export const TIER_KEY = 'echo-isles-quality-tier';
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
@@ -97,6 +99,8 @@ export class Game {
   private beforeEditor: Phase = 'title';
   /** A level from a link, waiting on its intro card. */
   private offered: CustomLevel | null = null;
+  /** A relay link waiting on its card. */
+  private relay: { log: InputLog; levelIndex: number } | null = null;
   /** Set while playing today's daily challenge. */
   private daily: Daily | null = null;
   readonly dailyLog = DailyLog.load();
@@ -158,11 +162,12 @@ export class Game {
   }
 
   /** Plays a player-made level. Its def is rebuilt from the grid each time. */
-  async playCustom(lv: CustomLevel, source: 'editor' | 'link'): Promise<void> {
+  async playCustom(lv: CustomLevel, source: 'editor' | 'link', daily: Daily | null = null): Promise<void> {
     if (this.loading) return;
     this.custom = { lv, source };
+    this.daily = daily;
     await this.loadDef(compile(lv), null);
-    this.hud.banner(source === 'editor' ? '試玩中：通關後就能分享' : lv.name, 2400);
+    this.hud.banner(daily ? `每日挑戰 #${daily.day}・週六玩家關卡：${lv.name}` : source === 'editor' ? '試玩中：通關後就能分享' : lv.name, 2600);
   }
 
   private async loadDef(def: LevelDef, watch: InputLog | null): Promise<void> {
@@ -214,11 +219,25 @@ export class Game {
   playDaily(): void {
     if (this.phase === 'editor') return;
     const d = dailyFor(new Date());
-    this.levels.close();
-    for (const id of ['complete-screen', 'custom-screen', 'challenge-screen']) $(id).hidden = true;
+    for (const m of [this.levels, this.characters, this.gallery, this.board]) if (m.isOpen) m.close();
+    for (const id of ['complete-screen', 'custom-screen', 'challenge-screen', 'relay-screen']) $(id).hidden = true;
     if (this.phase === 'title') this.start();
     this.phase = 'playing';
-    void this.loadLevel(d.levelIndex, null, 'friend', d);
+    if (d.gallery) void this.playGalleryDaily(d);
+    else void this.loadLevel(d.levelIndex, null, 'friend', d);
+  }
+
+  /** Saturday: a player level. Unreachable gallery or a broken level → the built-in daily. */
+  private async playGalleryDaily(d: Daily): Promise<void> {
+    const g = await loadGallery();
+    const all = [...g.curated, ...g.live].map((e) => ({ ...e, n: e.number ?? 0, created: e.created ?? 0 }));
+    const pick = pickGalleryDaily(all, d);
+    try {
+      if (!pick) throw new Error('empty gallery');
+      await this.playCustom(await decodeLevel(pick.code), 'link', d);
+    } catch {
+      await this.loadLevel(d.levelIndex, null, 'friend', { ...d, gallery: false });
+    }
   }
 
   /** One line for the title card: today's daily and the streak. */
@@ -227,7 +246,7 @@ export class Game {
     const r = this.dailyLog.get(d.day);
     const streak = this.dailyLog.streak(d.day);
     const def = LEVELS[d.levelIndex]!;
-    const head = `今日挑戰 #${d.day}：第 ${def.id} 關「${def.name}」`;
+    const head = d.gallery ? `今日挑戰 #${d.day}：週六玩家關卡` : `今日挑戰 #${d.day}：第 ${def.id} 關「${def.name}」`;
     const done = r ? `，已完成 ${starText(r.stars)}` : '';
     return head + done + (streak > 1 ? `，連續 ${streak} 天` : '');
   }
@@ -322,7 +341,7 @@ export class Game {
     this.beforeEditor = this.phase === 'title' ? 'title' : 'playing';
     this.phase = 'editor';
     this.levels.close();
-    for (const id of ['title-screen', 'complete-screen', 'custom-screen', 'challenge-screen']) $(id).hidden = true;
+    for (const id of ['title-screen', 'complete-screen', 'custom-screen', 'challenge-screen', 'relay-screen']) $(id).hidden = true;
     this.hud.hide();
     this.editor.open();
   }
@@ -430,7 +449,7 @@ export class Game {
         else this.openLevels();
         continue;
       }
-      if (this.menuOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
+      if (this.menuOpen || !$('challenge-screen').hidden || !$('relay-screen').hidden || !$('custom-screen').hidden) continue;
       if (this.phase === 'title') {
         this.start();
         continue;
@@ -446,7 +465,7 @@ export class Game {
           this.act(c);
           break;
         case 'restartLevel':
-          if (this.custom) void this.playCustom(this.custom.lv, this.custom.source);
+          if (this.custom) void this.playCustom(this.custom.lv, this.custom.source, this.daily);
           else void this.loadLevel(this.levelIndex, null, 'friend', this.daily);
           break;
         case 'next':
@@ -558,6 +577,61 @@ export class Game {
     $('challenge-screen').hidden = false;
   }
 
+  /** A friend's relay link (already checked by links.ts): show its card. */
+  offerRelay(log: InputLog, levelIndex: number, echoes: number): void {
+    const def = LEVELS[levelIndex]!;
+    this.relay = { log, levelIndex };
+    $('title-screen').hidden = true;
+    $('relay-title').textContent = `接力：${def.name}`;
+    $('relay-text').textContent = `朋友在第 ${def.id} 關留下了 ${echoes} 個回聲（這關最多 ${def.maxEchoes} 個）。接下去，把這一關完成！`;
+    $('relay-screen').hidden = false;
+  }
+
+  async acceptRelay(): Promise<void> {
+    const r = this.relay;
+    if (!r) return;
+    $('relay-screen').hidden = true;
+    this.start();
+    this.phase = 'playing';
+    await this.loadLevel(r.levelIndex);
+    // Continue the friend's session: same inputs, then our own on top, so a clear made from a
+    // relay still replays (and verifies on the leaderboard) from a fresh sim.
+    const extra = applyRelay(this.sim, r.log);
+    this.rec = InputRecorder.from(r.log);
+    for (const a of extra) this.rec.action(a);
+    this.curr = this.sim.snapshot();
+    this.prev = this.curr;
+    this.acc = 0;
+    this.sim.drainEvents();
+    this.hud.update(this.curr, this.sim.level.maxEchoes);
+    this.hud.banner(`接棒！場上有 ${this.curr.echoes.length} 個朋友的回聲`, 2600);
+  }
+
+  /** 接力: pass this session's echoes on as a link. */
+  async shareRelay(): Promise<void> {
+    if (this.phase !== 'playing' && this.phase !== 'complete' && this.phase !== 'menu') return;
+    if (this.custom || this.driver) {
+      this.hud.banner(this.driver ? '回放中不能接力' : '自訂關卡暫時不能接力');
+      return;
+    }
+    if (this.sim.isRecording) {
+      this.hud.banner('先按 R 結束錄製，再傳給朋友');
+      return;
+    }
+    if (this.sim.echoCount < 1) {
+      this.hud.banner('先錄至少一個回聲，才有東西可以接力');
+      return;
+    }
+    if (!this.rec.shareable) {
+      this.hud.banner('這一輪太長了，無法做成連結');
+      return;
+    }
+    const code = await encodeReplay(this.rec.snapshot());
+    const def = this.sim.level;
+    const url = `${location.origin}${location.pathname}?level=${this.levelIndex + 1}#R=${code}`;
+    await this.shareLink(`我在回聲島第 ${def.id} 關「${def.name}」留下了 ${this.sim.echoCount} 個回聲，換你接棒完成它！`, url);
+  }
+
   acceptChallenge(): void {
     const c = this.challenge;
     if (!c) return;
@@ -614,7 +688,8 @@ export class Game {
     const def = this.sim.level;
     const secs = this.curr.tick / 60;
     if (this.custom) {
-      this.onCustomComplete(secs);
+      if (this.daily) this.onDailyComplete(this.daily, secs);
+      else this.onCustomComplete(secs);
       return;
     }
     if (this.driver && this.watchKind === 'solution') {
@@ -706,21 +781,40 @@ export class Game {
     const improved = this.dailyLog.record(d.day, result);
     const best = this.dailyLog.get(d.day)!;
     const streak = this.dailyLog.streak(d.day);
+    const player = this.custom ? this.custom.lv.name || '玩家關卡' : undefined;
     window.setTimeout(() => {
-      const stats = `${used} 個回聲、${secs.toFixed(1)} 秒。${improved ? '' : `今天最佳 ${starText(best.stars)} ${best.secs.toFixed(1)} 秒。`}${streak > 1 ? `連續 ${streak} 天！` : '明天會換一關。'}`;
-      const text = shareText(d, def.id, best, streak);
+      const bestText = t ? `${starText(best.stars)} ${best.secs.toFixed(1)} 秒` : `${best.secs.toFixed(1)} 秒`;
+      const stats = `${used} 個回聲、${secs.toFixed(1)} 秒。${improved ? '' : `今天最佳 ${bestText}。`}${streak > 1 ? `連續 ${streak} 天！` : '明天會換一關。'}`;
+      const text = shareText(d, def.id, best, streak, player);
       this.card.show({
-        kicker: `每日挑戰 #${d.day}`,
-        title: def.name,
+        kicker: player ? `每日挑戰 #${d.day} · 週六玩家關卡` : `每日挑戰 #${d.day}`,
+        title: player ?? def.name,
         stats,
         nextLabel: '再挑戰一次',
         next: () => this.playDaily(),
-        share: { label: '分享成績', action: () => void this.share(text) },
-        stars: run.count,
-        ...(t ? { goals: runGoalsText(t, run, used) } : {}),
+        // A player level has no replay link of its own: share the text and the daily link.
+        share: { label: '分享成績', action: () => void (player ? this.shareLink(text, `${location.origin}${location.pathname}?daily`) : this.share(text)) },
+        ...(t ? { stars: run.count, goals: runGoalsText(t, run, used) } : {}),
       });
     }, 900);
   }
+
+  private async shareLink(text: string, url: string): Promise<void> {
+    try {
+      if (this.input.isTouch && navigator.share) {
+        await navigator.share({ title: '回聲島', text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      this.hud.banner('成績已複製，貼給朋友吧');
+    } catch {
+      const box = $('share-url') as HTMLInputElement;
+      box.value = url;
+      box.hidden = false;
+      box.select();
+    }
+  }
+
 
   private onCustomComplete(secs: number): void {
     const { lv, source } = this.custom!;

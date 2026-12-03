@@ -63,14 +63,17 @@ export class EchoTrack {
 
   /**
    * Pose at a tick; past the end, the echo holds its last pose (it "freezes").
+   * Reversed playback walks the recording backwards: it starts where the recording ended and
+   * freezes on the first pose (where the recording started).
    * @param {number} tick Ticks since the loop started.
    * @param {ActorPose} out Reused output object, to avoid per-tick allocation.
+   * @param {boolean} [reverse]
    * @return {ActorPose} `out`
    * Time: O(1) / Space: O(1)
    */
-  sample(tick: number, out: ActorPose): ActorPose {
+  sample(tick: number, out: ActorPose, reverse = false): ActorPose {
     if (this.count === 0) throw new Error('EchoTrack.sample on empty track');
-    const i = Math.min(Math.max(tick, 0), this.count - 1);
+    const i = Math.min(Math.max(reverse ? this.count - 1 - tick : tick, 0), this.count - 1);
     const o = i * STRIDE;
     out.x = this.data[o]!;
     out.y = this.data[o + 1]!;
@@ -79,7 +82,8 @@ export class EchoTrack {
     // A frozen echo stands still even if it was running on its last recorded tick.
     out.speed = tick < this.count ? this.data[o + 4]! : 0;
     out.grounded = this.data[o + 5] === 1;
-    out.held = this.data[o + 6]!;
+    // Carrying is not replayed backwards (a pick-up would become a drop); reverse levels have no crates.
+    out.held = reverse ? -1 : this.data[o + 6]!;
     return out;
   }
 

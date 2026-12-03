@@ -62,6 +62,26 @@ export class InputRecorder {
   constructor(readonly levelId: string) {}
 
   /**
+   * A recorder that continues an existing session (a relay link), so the final replay of the
+   * whole session still reproduces from a fresh sim.
+   * @param {InputLog} log
+   * @return {InputRecorder}
+   */
+  static from(log: InputLog): InputRecorder {
+    const r = new InputRecorder(log.levelId);
+    const cap = Math.max(1024, log.length);
+    r.mx = new Int8Array(cap);
+    r.mz = new Int8Array(cap);
+    r.jump = new Uint8Array(cap);
+    r.mx.set(log.mx.subarray(0, log.length));
+    r.mz.set(log.mz.subarray(0, log.length));
+    r.jump.set(log.jump.subarray(0, log.length));
+    r.n = log.length;
+    for (const a of log.actions) r.actions.push({ ...a });
+    return r;
+  }
+
+  /**
    * Quantises a frame, logs it, and returns the exact frame the sim must step with.
    * @param {InputFrame} f
    * @return {InputFrame}
@@ -123,6 +143,12 @@ export class ReplayDriver {
     return this.i >= this.log.length;
   }
 
+  /** Applies actions logged after the last frame (pressed on the tick the link was made). */
+  flush(sim: Sim): void {
+    const L = this.log;
+    while (this.ai < L.actions.length) applyAction(sim, L.actions[this.ai++]!.action);
+  }
+
   /**
    * Applies the actions due at this frame, then steps once.
    * @param {Sim} sim
@@ -140,6 +166,24 @@ export class ReplayDriver {
     this.i++;
     return true;
   }
+}
+
+/**
+ * Rebuilds a relay's echoes on a sim: plays the session, closes any open recording, rewinds.
+ * @param {Sim} sim A fresh sim of the log's level.
+ * @param {InputLog} log
+ * @return {ReplayAction[]} Actions applied beyond the log, to append to a continuing recorder.
+ * Time: O(frames)
+ */
+export function applyRelay(sim: Sim, log: InputLog): ReplayAction[] {
+  const d = new ReplayDriver(log);
+  while (d.step(sim));
+  d.flush(sim);
+  const extra: ReplayAction[] = [];
+  if (sim.isRecording) extra.push('record');
+  extra.push('rewind');
+  for (const a of extra) applyAction(sim, a);
+  return extra;
 }
 
 export interface ReplayResult {

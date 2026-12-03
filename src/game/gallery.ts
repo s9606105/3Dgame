@@ -28,6 +28,9 @@ export interface GalleryEntry {
   code: string;
   /** Issue page, for live entries. */
   url?: string;
+  /** Issue number and creation time (ms), for live entries: the daily picks by these. */
+  number?: number;
+  created?: number;
 }
 
 export interface Gallery {
@@ -41,6 +44,8 @@ interface Issue {
   title?: unknown;
   body?: unknown;
   html_url?: unknown;
+  number?: unknown;
+  created_at?: unknown;
   user?: { login?: unknown } | null;
   pull_request?: unknown;
 }
@@ -64,7 +69,9 @@ export function parseIssues(data: unknown): GalleryEntry[] {
     const title = clip(typeof raw.title === 'string' ? raw.title.replace(/^\s*\[關卡\]\s*/, '') : '', TITLE_MAX) || '無題關卡';
     const author = clip(typeof raw.user?.login === 'string' ? raw.user.login : '', 40) || '匿名';
     const url = typeof raw.html_url === 'string' && raw.html_url.startsWith(`https://github.com/${REPO}/`) ? raw.html_url : undefined;
-    out.push({ title, author, code: m[1]!, ...(url ? { url } : {}) });
+    const number = Number.isInteger(raw.number) ? (raw.number as number) : undefined;
+    const created = typeof raw.created_at === 'string' ? Date.parse(raw.created_at) : NaN;
+    out.push({ title, author, code: m[1]!, ...(url ? { url } : {}), ...(number ? { number } : {}), ...(Number.isFinite(created) ? { created } : {}) });
   }
   return out;
 }
@@ -84,7 +91,8 @@ function parseCached(e: unknown): GalleryEntry[] | null {
   if (!Array.isArray(e)) return null;
   return e.filter(
     (x): x is GalleryEntry =>
-      typeof x === 'object' && x !== null && typeof x.title === 'string' && typeof x.author === 'string' && typeof x.code === 'string' && CODE_RE.test(`#L=${x.code}`),
+      typeof x === 'object' && x !== null && typeof x.title === 'string' && typeof x.author === 'string' && typeof x.code === 'string' && CODE_RE.test(`#L=${x.code}`) &&
+      (x.number === undefined || Number.isInteger(x.number)) && (x.created === undefined || Number.isFinite(x.created)),
   );
 }
 

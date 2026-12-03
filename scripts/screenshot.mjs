@@ -185,6 +185,22 @@ try {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/daily.png` });
 
+  // Saturday: the daily is a player level from the (stubbed) gallery.
+  const sat = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await sat.clock.setFixedTime(new Date('2026-12-12T12:00:00+08:00'));
+  await sat.route('https://api.github.com/**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ number: 5, created_at: '2026-12-08T00:00:00Z', title: '[關卡] 週六測試', body: `#L=${gallery[0].code}`, html_url: 'https://github.com/s9606105/3Dgame/issues/5', user: { login: 'tester' } }]),
+    }),
+  );
+  await sat.goto(url('daily'));
+  await sat.waitForFunction(() => window.__echo?.game.debugState().custom === 'link' && window.__echo.game.debugState().daily >= 1, null, { timeout: 30000 });
+  await sat.waitForTimeout(1200);
+  await sat.screenshot({ path: `${out}/daily-saturday.png` });
+  await sat.close();
+
   // Leaderboard: stubbed board from the data branch, opened on the current level.
   await page.route('https://raw.githubusercontent.com/**', (r) =>
     r.fulfill({

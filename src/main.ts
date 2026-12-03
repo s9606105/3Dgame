@@ -92,6 +92,8 @@ async function boot(): Promise<void> {
     for (const id of ['board-btn', 'board-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.openBoard());
     }
+    document.getElementById('relay-hud-btn')?.addEventListener('click', () => void game.shareRelay());
+    document.getElementById('relay-accept')?.addEventListener('click', () => void game.acceptRelay());
     document.getElementById('submit-btn')?.addEventListener('click', () => game.submitFromCard());
     for (const id of ['daily-btn', 'daily-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.playDaily());

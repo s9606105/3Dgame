@@ -73,6 +73,8 @@ export interface EchoView extends ActorPose {
   playing: boolean;
   /** 0..1 progress through its recording. */
   progress: number;
+  /** Plays its recording backwards (reverse-echo levels). */
+  reverse: boolean;
 }
 
 export interface BodyView {

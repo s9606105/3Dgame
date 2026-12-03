@@ -14,7 +14,8 @@ import { CameraRig } from './render/camera-rig';
 import { Fx } from './render/fx';
 import { LevelView } from './render/level-view';
 import { PALETTE, Stage } from './render/stage';
-import { LEVELS } from './sim/levels';
+import { type CustomLevel, compile, decodeLevel, problems } from './sim/custom';
+import { LEVELS, type LevelDef } from './sim/levels';
 import {
   type InputLog,
   InputRecorder,
@@ -29,13 +30,14 @@ import {
 } from './sim/replay';
 import { DT, Sim, initPhysics } from './sim/sim';
 import type { ActorPose, SimEvent, Snapshot } from './sim/types';
+import { Editor } from './ui/editor';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
 import { Progress } from './ui/progress';
 
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
 
-type Phase = 'title' | 'playing' | 'complete' | 'menu';
+type Phase = 'title' | 'playing' | 'complete' | 'menu' | 'editor';
 
 /** A friend's verified clear, opened from a share link. */
 interface Challenge {
@@ -67,6 +69,13 @@ class Game {
   private driver: ReplayDriver | null = null;
   challenge: Challenge | null = null;
   private nextAction: () => void = () => undefined;
+  private shareAction: () => void = () => undefined;
+  /** Set while playing a player-made level: from the editor (test run) or from a friend's link. */
+  private custom: { lv: CustomLevel; source: 'editor' | 'link' } | null = null;
+  /** Where to go back to when the editor closes. */
+  private beforeEditor: Phase = 'title';
+  /** A level from a link, waiting on its intro card. */
+  private offered: CustomLevel | null = null;
 
   constructor(
     private readonly stage: Stage,
@@ -75,7 +84,15 @@ class Game {
     private readonly audio: Audio,
     private readonly progress: Progress,
     private readonly levels: LevelSelect,
+    private readonly editor: Editor,
   ) {
+    editor.onPlay = (lv) => {
+      if (this.beforeEditor === 'title') this.start();
+      this.phase = 'playing';
+      this.hud.show();
+      void this.playCustom(lv, 'editor');
+    };
+    editor.onExit = () => this.closeEditor();
     levels.onPick = (i) => {
       if (this.phase === 'title') this.start();
       this.phase = 'playing';
@@ -92,10 +109,22 @@ class Game {
 
   async loadLevel(index: number, watch: InputLog | null = null): Promise<void> {
     if (this.loading) return;
+    this.custom = null;
+    this.levelIndex = (index + LEVELS.length) % LEVELS.length;
+    await this.loadDef(LEVELS[this.levelIndex]!, watch);
+  }
+
+  /** Plays a player-made level. Its def is rebuilt from the grid each time. */
+  async playCustom(lv: CustomLevel, source: 'editor' | 'link'): Promise<void> {
+    if (this.loading) return;
+    this.custom = { lv, source };
+    await this.loadDef(compile(lv), null);
+    this.hud.banner(source === 'editor' ? '試玩中：通關後就能分享' : lv.name, 2400);
+  }
+
+  private async loadDef(def: LevelDef, watch: InputLog | null): Promise<void> {
     this.loading = true;
     try {
-      this.levelIndex = (index + LEVELS.length) % LEVELS.length;
-      const def = LEVELS[this.levelIndex]!;
       this.sim?.dispose();
       this.stage.clearLevel();
       this.fx.clear();
@@ -115,9 +144,11 @@ class Game {
       if (this.phase !== 'title') this.phase = 'playing';
       if (this.driver) this.hud.banner('回放中：朋友的通關', 2200);
       else if (this.ghostFor(this.levelIndex)) this.hud.banner(`挑戰：${this.challengeSecs()} 秒內到終點`, 2200);
-      const url = new URL(location.href);
-      url.searchParams.set('level', String(this.levelIndex + 1));
-      history.replaceState(null, '', url);
+      if (!this.custom) {
+        const url = new URL(location.href);
+        url.searchParams.set('level', String(this.levelIndex + 1));
+        history.replaceState(null, '', url);
+      }
     } finally {
       this.loading = false;
     }
@@ -135,7 +166,35 @@ class Game {
     this.audio.unlock();
     (document.getElementById('title-screen') as HTMLElement).hidden = true;
     this.hud.show();
-    this.hud.banner(LEVELS[this.levelIndex]!.name);
+    this.hud.banner(this.sim?.level.name ?? LEVELS[this.levelIndex]!.name);
+  }
+
+  openEditor(): void {
+    if (this.phase === 'editor') return;
+    this.beforeEditor = this.phase === 'title' ? 'title' : 'playing';
+    this.phase = 'editor';
+    this.levels.close();
+    for (const id of ['title-screen', 'complete-screen', 'custom-screen', 'challenge-screen']) $(id).hidden = true;
+    this.hud.hide();
+    this.editor.open();
+  }
+
+  /** Remix: open the level being played in the editor as a new draft. */
+  remixCustom(): void {
+    const lv = this.custom?.lv ?? this.offered;
+    this.openEditor();
+    if (lv) this.editor.open(lv);
+  }
+
+  private closeEditor(): void {
+    if (this.beforeEditor === 'title') {
+      this.phase = 'title';
+      $('title-screen').hidden = false;
+    } else {
+      this.phase = this.sim?.status === 'complete' ? 'complete' : 'playing';
+      if (this.phase === 'complete') $('complete-screen').hidden = false;
+      this.hud.show();
+    }
   }
 
   frame = (now: number): void => {
@@ -143,6 +202,11 @@ class Game {
     this.last = now;
     this.time += dt;
 
+    if (this.phase === 'editor') {
+      this.input.takeCommands(); // typing in the editor must not queue game commands
+      requestAnimationFrame(this.frame);
+      return; // the editor covers the view; skip rendering to save battery
+    }
     if (this.sim && !this.loading) {
       if (this.phase === 'playing') {
         this.acc += dt;
@@ -209,7 +273,7 @@ class Game {
         else this.openLevels();
         continue;
       }
-      if (this.levels.isOpen || !$('challenge-screen').hidden) continue;
+      if (this.levels.isOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
       if (this.phase === 'title') {
         this.start();
         continue;
@@ -225,7 +289,8 @@ class Game {
           this.act(c);
           break;
         case 'restartLevel':
-          void this.loadLevel(this.levelIndex);
+          if (this.custom) void this.playCustom(this.custom.lv, this.custom.source);
+          else void this.loadLevel(this.levelIndex);
           break;
         case 'next':
           this.next();
@@ -331,7 +396,7 @@ class Game {
 
   private ghostFor(index: number): ActorPose[] | null {
     const c = this.challenge;
-    return c && c.levelIndex === index && !this.driver ? c.result.ghost : null;
+    return c && c.levelIndex === index && !this.driver && !this.custom ? c.result.ghost : null;
   }
 
   private challengeSecs(): string {
@@ -368,8 +433,10 @@ class Game {
     $('complete-stats').textContent = stats;
     $('next-btn').textContent = nextLabel;
     $('share-btn').hidden = !share;
+    $('share-btn').textContent = '分享挑戰連結';
     $('share-url').hidden = true;
     this.nextAction = next;
+    this.shareAction = () => void this.share();
     $('complete-screen').hidden = false;
     document.exitPointerLock?.();
   }
@@ -428,6 +495,10 @@ class Game {
     this.fx.burst(PALETTE.echo, g.x, g.y, g.z, 30, 4, 1.2, 1);
     const def = this.sim.level;
     const secs = this.curr.tick / 60;
+    if (this.custom) {
+      this.onCustomComplete(secs);
+      return;
+    }
     if (this.driver) {
       window.setTimeout(
         () =>
@@ -464,6 +535,48 @@ class Game {
     }, 900);
   }
 
+  private onCustomComplete(secs: number): void {
+    const { lv, source } = this.custom!;
+    const used = this.curr.echoes.length;
+    window.setTimeout(() => {
+      if (source === 'editor') {
+        this.editor.markCleared(lv);
+        this.showComplete('試玩通關', lv.name, `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。這一關確定過得了，現在可以分享了！`, '回編輯器', () => this.openEditor(), true);
+        $('share-btn').textContent = '分享這一關';
+        this.shareAction = () => {
+          this.openEditor();
+          void this.editor.share();
+        };
+      } else {
+        this.showComplete('自訂關卡通關', lv.name, `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。`, '再玩一次', () => void this.playCustom(lv, 'link'), true);
+        $('share-btn').textContent = '改編這一關';
+        this.shareAction = () => this.remixCustom();
+      }
+    }, 900);
+  }
+
+  /** A friend's level link: show its card; play or open the editor from there. */
+  offerCustom(lv: CustomLevel): void {
+    this.offered = lv;
+    $('title-screen').hidden = true;
+    $('custom-title').textContent = lv.name || '自訂關卡';
+    $('custom-text').textContent = `${lv.hint ? lv.hint + ' ' : ''}最多 ${lv.echoes} 個回聲。`;
+    $('custom-screen').hidden = false;
+  }
+
+  playOffered(): void {
+    const lv = this.offered;
+    if (!lv) return;
+    $('custom-screen').hidden = true;
+    this.start();
+    this.phase = 'playing';
+    void this.playCustom(lv, 'link');
+  }
+
+  shareClicked(): void {
+    this.shareAction();
+  }
+
   next(): void {
     if (this.phase === 'complete') this.nextAction();
   }
@@ -476,6 +589,7 @@ class Game {
       backend: this.stage.backend,
       watching: this.driver !== null,
       challenge: this.challenge ? { level: this.challenge.levelIndex, ticks: this.challenge.result.ticks } : null,
+      custom: this.custom ? this.custom.source : null,
     };
   }
 }
@@ -489,9 +603,10 @@ async function boot(): Promise<void> {
     const audio = new Audio();
     const progress = Progress.load();
     const levels = new LevelSelect(progress);
-    hud.setTech(`${stage.backend} · v0.8`);
+    const editor = new Editor();
+    hud.setTech(`${stage.backend} · v0.9`);
     hud.setTouch(input.isTouch);
-    const game = new Game(stage, input, hud, audio, progress, levels);
+    const game = new Game(stage, input, hud, audio, progress, levels, editor);
 
     const params = new URLSearchParams(location.search);
     const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
@@ -502,13 +617,32 @@ async function boot(): Promise<void> {
       canvas.requestPointerLock?.()?.catch?.(() => undefined);
     });
     document.getElementById('next-btn')?.addEventListener('click', () => game.next());
-    document.getElementById('share-btn')?.addEventListener('click', () => void game.share());
+    document.getElementById('share-btn')?.addEventListener('click', () => game.shareClicked());
+    for (const id of ['editor-btn', 'editor-hud-btn', 'levels-editor']) {
+      document.getElementById(id)?.addEventListener('click', () => game.openEditor());
+    }
+    document.getElementById('custom-play')?.addEventListener('click', () => game.playOffered());
+    document.getElementById('custom-make')?.addEventListener('click', () => game.remixCustom());
     document.getElementById('challenge-accept')?.addEventListener('click', () => game.acceptChallenge());
     document.getElementById('challenge-watch')?.addEventListener('click', () => game.watchChallenge());
     document.getElementById('levels-btn')?.addEventListener('click', () => game.openLevels());
     document.getElementById('menu-btn')?.addEventListener('click', () => game.openLevels());
     canvas.addEventListener('pointerdown', () => hud.setTouch(input.isTouch));
     if (params.has('autostart')) game.start();
+    if (params.has('editor')) game.openEditor();
+
+    // Level link: a player-made level carried entirely in the URL.
+    const levelCode = new URLSearchParams(location.hash.slice(1)).get('L');
+    if (levelCode) {
+      try {
+        const lv = await decodeLevel(levelCode);
+        if (problems(lv).length) throw new Error('level is not playable');
+        game.offerCustom(lv);
+      } catch (err) {
+        console.warn('level link rejected', err);
+        hud.banner('這個關卡連結無效或已損壞', 3000);
+      }
+    }
 
     // Share link: verify the friend's run by replaying it, then offer the challenge.
     const code = new URLSearchParams(location.hash.slice(1)).get('r');

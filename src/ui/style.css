@@ -392,7 +392,8 @@ body.touch #hud-hint {
 }
 
 .touch-ui[hidden],
-.screen:not([hidden]) ~ .touch-ui {
+.screen:not([hidden]) ~ .touch-ui,
+#editor-screen:not([hidden]) ~ .touch-ui {
   display: none;
 }
 
@@ -569,10 +570,15 @@ body.touch #hud-hint {
   margin-top: 18px;
 }
 
-#menu-btn {
+#hud-bar {
   position: absolute;
   top: 18px;
   right: 20px;
+  display: flex;
+  gap: 8px;
+}
+
+#hud-bar button {
   pointer-events: auto;
   border: 0;
   border-radius: 999px;
@@ -606,4 +612,250 @@ body.touch #hud-echo {
 
 #share-url[hidden] {
   display: none;
+}
+
+/* ---------------------------------------------------------------- level editor */
+
+.card .actions {
+  flex-wrap: wrap;
+}
+
+#editor-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: #1f1a3d;
+  color: #f4f0ff;
+  z-index: 20;
+}
+
+#editor-screen[hidden] {
+  display: none;
+}
+
+.ed-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  background: #2b2550;
+  flex-wrap: wrap;
+}
+
+.ed-spacer {
+  flex: 1;
+}
+
+.ed-btn,
+.ed-tool,
+.ed-color {
+  font-family: inherit;
+  cursor: pointer;
+  border: 0;
+}
+
+.ed-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #f4f0ff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ed-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.ed-btn.primary,
+#ed-share.ready {
+  color: #fff;
+  background: linear-gradient(135deg, #ff9f43, #ff6fae);
+}
+
+#ed-name,
+#ed-hint,
+#ed-share-url,
+#ed-echoes {
+  font-family: inherit;
+  font-size: 14px;
+  color: #f4f0ff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+#ed-name {
+  width: 11em;
+}
+
+#ed-echoes option {
+  color: #2a2440;
+}
+
+.ed-echoes {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ed-body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 14px;
+  padding: 14px;
+  min-height: 0;
+}
+
+.ed-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.ed-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ed-group {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+}
+
+.ed-tool {
+  padding: 9px 6px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f4f0ff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid transparent;
+}
+
+.ed-tool.on {
+  border-color: #ffb347;
+  background: rgba(255, 179, 71, 0.18);
+}
+
+.ed-colors {
+  display: flex;
+  gap: 8px;
+}
+
+.ed-color {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+}
+
+.ed-color.on {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px #1f1a3d inset;
+}
+
+.ed-canvas-wrap {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+}
+
+#ed-canvas {
+  border-radius: 12px;
+  touch-action: none;
+  cursor: crosshair;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.ed-foot {
+  padding: 8px 14px 12px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+#ed-status {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+#ed-status.warn {
+  color: #ffd27a;
+}
+
+#ed-status.shake {
+  animation: shake 0.35s;
+}
+
+#ed-share-url {
+  width: 100%;
+  margin-top: 6px;
+}
+
+@keyframes shake {
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+@media (max-width: 760px) {
+  .ed-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 8px;
+    padding: 8px;
+  }
+  .ed-side {
+    overflow: visible;
+  }
+  .ed-tools {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+  }
+  .ed-group {
+    display: none;
+  }
+  .ed-tool {
+    flex: none;
+  }
+  .ed-top {
+    gap: 6px;
+    padding: 8px;
+  }
+  .ed-btn {
+    padding: 7px 11px;
+    font-size: 13px;
+  }
+  #ed-name {
+    width: 8em;
+  }
+  .ed-spacer {
+    display: none;
+  }
+  .ed-side {
+    flex-direction: column;
+  }
+  #ed-hint {
+    display: none;
+  }
+  .ed-colors {
+    gap: 6px;
+  }
+  .ed-color {
+    width: 30px;
+    height: 30px;
+  }
 }

@@ -35,6 +35,9 @@ export class Input {
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      // Typing in a text field (level name in the editor) must not move or record.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       this.anyPressed = true;
       this.held.add(e.code);
       const cmd = keyCommand(e.code);

@@ -39,7 +39,10 @@
         <div><kbd>R</kbd> 錄製 / 停止　<kbd>F</kbd> 回溯　<kbd>X</kbd> 刪除回聲　<kbd>K</kbd> 重來　<kbd>L</kbd> 關卡　<kbd>M</kbd> 靜音</div>
       </aside>
 
-      <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+      <nav id="hud-bar">
+        <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
+        <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+      </nav>
       <div id="banner" role="status" aria-live="polite"></div>
       <div id="tech"></div>
     </div>
@@ -52,6 +55,7 @@
         <div class="actions">
           <button id="start-btn" type="button">開始遊戲</button>
           <button id="levels-btn" type="button" class="secondary">選擇關卡</button>
+          <button id="editor-btn" type="button" class="secondary">關卡編輯器</button>
         </div>
         <ul class="how">
           <li><b>R</b> 開始錄製：世界回到起點，你的動作會被記錄 8 秒。</li>
@@ -93,8 +97,54 @@
         <p class="kicker">LEVELS</p>
         <h2 class="small">選擇關卡</h2>
         <div id="level-list"></div>
-        <button id="levels-close" type="button" class="secondary">返回</button>
+        <div class="actions">
+          <button id="levels-editor" type="button">關卡編輯器</button>
+          <button id="levels-close" type="button" class="secondary">返回</button>
+        </div>
       </div>
+    </section>
+
+    <section id="custom-screen" class="screen" hidden>
+      <div class="card">
+        <p class="kicker">CUSTOM LEVEL</p>
+        <h2 id="custom-title">自訂關卡</h2>
+        <p class="lead" id="custom-text"></p>
+        <div class="actions">
+          <button id="custom-play" type="button">開始挑戰</button>
+          <button id="custom-make" type="button" class="secondary">我也要做關卡</button>
+        </div>
+        <p class="note">這一關由玩家用關卡編輯器做成，做的人已經親自通關過。</p>
+      </div>
+    </section>
+
+    <section id="editor-screen" hidden>
+      <header class="ed-top">
+        <button id="ed-exit" type="button" class="ed-btn">← 離開</button>
+        <input id="ed-name" type="text" maxlength="20" aria-label="關卡名稱" placeholder="關卡名稱" />
+        <label class="ed-echoes">回聲
+          <select id="ed-echoes" aria-label="最多回聲數">
+            <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          </select>
+        </label>
+        <span class="ed-spacer"></span>
+        <button id="ed-undo" type="button" class="ed-btn">復原</button>
+        <button id="ed-clear" type="button" class="ed-btn">重新開始</button>
+        <button id="ed-play" type="button" class="ed-btn primary">▶ 試玩</button>
+        <button id="ed-share" type="button" class="ed-btn">分享</button>
+      </header>
+      <div class="ed-body">
+        <aside class="ed-side">
+          <div id="ed-tools" class="ed-tools"></div>
+          <div class="ed-group">顏色（連動）</div>
+          <div id="ed-colors" class="ed-colors"></div>
+          <input id="ed-hint" type="text" maxlength="60" aria-label="提示" placeholder="給玩家的提示（選填）" />
+        </aside>
+        <div class="ed-canvas-wrap"><canvas id="ed-canvas" aria-label="關卡地圖，點擊或拖曳來放置"></canvas></div>
+      </div>
+      <footer class="ed-foot">
+        <p id="ed-status" role="status" aria-live="polite"></p>
+        <input id="ed-share-url" type="text" readonly hidden aria-label="關卡連結" />
+      </footer>
     </section>
 
     <section id="error-screen" class="screen" hidden>

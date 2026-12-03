@@ -133,6 +133,38 @@ try {
   await mp.screenshot({ path: `${out}/6-phone.png` });
   await phone.close();
 
+  // Level editor: open from the title bar, place a plate, test-run the starter map to the
+  // goal, share it, then open the link as a friend would.
+  await page.goto(url('level=1'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.evaluate(() => localStorage.removeItem('echo-isles-editor-draft'));
+  await page.click('#editor-btn');
+  const grid = await page.locator('#ed-canvas').boundingBox();
+  const cellAt = (x, z) => ({ x: grid.x + ((x + 0.5) * grid.width) / 14, y: grid.y + ((z + 0.5) * grid.height) / 14 });
+  await page.click('[data-tool=plate]');
+  const pc = cellAt(5, 9);
+  await page.mouse.click(pc.x, pc.y);
+  await page.screenshot({ path: `${out}/editor.png` });
+  await page.click('#ed-play');
+  await page.waitForFunction(() => window.__echo.game.debugState().custom === 'editor');
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => window.__echo.game.debugState().phase === 'complete', null, { timeout: 30000 });
+  await page.keyboard.up('KeyW');
+  await page.waitForSelector('#complete-screen:not([hidden])');
+  await page.click('#share-btn');
+  await page.waitForSelector('#ed-share-url:not([hidden])');
+  const levelLink = await page.inputValue('#ed-share-url');
+  if (!levelLink.includes('#L=')) errors.push(`editor: bad share link ${levelLink}`);
+  const friend = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  friend.on('pageerror', (e) => errors.push(`friend pageerror: ${e.message}`));
+  await friend.goto(levelLink.replace(/^https?:\/\/[^/]+\//, base).replace('#', `?x${q}#`));
+  await friend.waitForSelector('#custom-screen:not([hidden])', { timeout: 30000 });
+  await friend.click('#custom-play');
+  await friend.waitForFunction(() => window.__echo.game.debugState().custom === 'link');
+  await friend.waitForTimeout(1500);
+  await friend.screenshot({ path: `${out}/editor-friend.png` });
+  await friend.close();
+
   for (const lvl of [3, 9, 15, 19, 25, 30, 35, 36, 38, 40, 43, 45, 46, 49, 50]) {
     await page.goto(url(`level=${lvl}&autostart`));
     await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });

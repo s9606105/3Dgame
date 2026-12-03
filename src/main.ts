@@ -14,6 +14,7 @@ import { LEVELS } from './sim/levels';
 import { CharacterSelect } from './ui/character-select';
 import { Editor } from './ui/editor';
 import { GalleryScreen } from './ui/gallery-screen';
+import { BoardScreen } from './ui/board-screen';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
 import { Progress } from './ui/progress';
@@ -50,9 +51,10 @@ async function boot(): Promise<void> {
     const editor = new Editor();
     const characters = new CharacterSelect();
     const gallery = new GalleryScreen();
+    const board = new BoardScreen();
     hud.setTech(`${stage.backend} · v1.3`);
     hud.setTouch(input.isTouch);
-    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery);
+    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery, board);
 
     const params = new URLSearchParams(location.search);
     const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
@@ -87,6 +89,10 @@ async function boot(): Promise<void> {
     for (const id of ['gallery-btn', 'gallery-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.openGallery());
     }
+    for (const id of ['board-btn', 'board-hud-btn']) {
+      document.getElementById(id)?.addEventListener('click', () => game.openBoard());
+    }
+    document.getElementById('submit-btn')?.addEventListener('click', () => game.submitFromCard());
     for (const id of ['daily-btn', 'daily-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.playDaily());
     }

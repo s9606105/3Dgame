@@ -185,6 +185,24 @@ try {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/daily.png` });
 
+  // Leaderboard: stubbed board from the data branch, opened on the current level.
+  await page.route('https://raw.githubusercontent.com/**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ v: 1, levels: { '1-1': [{ name: 'speedy', ticks: 301, echoes: 0, issue: 7, at: '2026-12-03' }, { name: '<b>x</b>', ticks: 402, echoes: 1, issue: 8, at: '2026-12-03' }] } }),
+    }),
+  );
+  await page.goto(url('level=1'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.evaluate(() => localStorage.removeItem('echo-isles:board:v1'));
+  await page.click('#board-btn');
+  await page.waitForSelector('#board-list ol.board li');
+  const who = await page.locator('#board-list .who').allTextContents();
+  if (who.join('|') !== 'speedy|<b>x</b>') errors.push(`board: unexpected rows ${who}`);
+  await page.screenshot({ path: `${out}/board.png` });
+  await page.click('#board-close');
+
   // Stuck → the solution button appears → watch the built-in solution to the end.
   await page.goto(url('level=2&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });

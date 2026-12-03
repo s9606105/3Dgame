@@ -15,6 +15,8 @@ export interface ResultOpts {
   /** Stars earned by this run (1–3), or omitted. */
   stars?: number;
   goals?: string;
+  /** Omitted = no 上榜 button. */
+  submit?: () => void;
 }
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -22,6 +24,7 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 export class ResultCard {
   private nextAction: () => void = () => undefined;
   private shareAction: () => void = () => undefined;
+  private submitAction: () => void = () => undefined;
 
   /** Replaces the whole card; nothing from a previous clear can leak into it. */
   show(o: ResultOpts): void {
@@ -32,6 +35,8 @@ export class ResultCard {
     $('share-btn').hidden = !o.share;
     $('share-btn').textContent = o.share?.label ?? '';
     $('share-url').hidden = true;
+    $('submit-btn').hidden = !o.submit;
+    this.submitAction = o.submit ?? (() => undefined);
     const stars = $('complete-stars');
     if (o.stars) {
       const miss = document.createElement('span');
@@ -54,6 +59,10 @@ export class ResultCard {
 
   next(): void {
     this.nextAction();
+  }
+
+  submit(): void {
+    this.submitAction();
   }
 
   share(): void {

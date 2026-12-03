@@ -34,6 +34,8 @@ import { CharacterSelect } from '../ui/character-select';
 import { Editor } from '../ui/editor';
 import { playFeedback } from './feedback';
 import type { GalleryScreen } from '../ui/gallery-screen';
+import type { BoardScreen } from '../ui/board-screen';
+import { scoreSubmitUrl } from './leaderboard';
 import { Hud } from '../ui/hud';
 import { LevelSelect } from '../ui/level-select';
 import { Progress } from '../ui/progress';
@@ -109,7 +111,9 @@ export class Game {
     private readonly editor: Editor,
     private readonly characters: CharacterSelect,
     private readonly gallery: GalleryScreen,
+    private readonly board: BoardScreen,
   ) {
+    board.onClose = () => this.leaveMenu();
     gallery.onPlay = (code) => void this.playFromGallery(code);
     gallery.onMake = () => {
       if (this.phase === 'menu') this.phase = 'playing';
@@ -230,20 +234,20 @@ export class Game {
 
   // ------------------------------------------------------------------ menus
   //
-  // Phase rules for every menu sheet (levels, characters, gallery):
+  // Phase rules for every menu sheet (levels, characters, gallery, leaderboard):
   //   title   → menu stays 'title' with the title card hidden; closing shows the card again.
   //   playing → 'menu' (the sim pauses); closing resumes 'playing', or 'complete' if it was won.
   //   editor  → menus are not reachable.
 
   /** True while any menu sheet covers the game; game commands are ignored then. */
   private get menuOpen(): boolean {
-    return this.levels.isOpen || this.characters.isOpen || this.gallery.isOpen;
+    return this.levels.isOpen || this.characters.isOpen || this.gallery.isOpen || this.board.isOpen;
   }
 
   private enterMenu(open: () => void): void {
     if (this.phase === 'editor') return;
     // Close a sheet that is already up first: its onClose may resume play, which we then pause.
-    for (const m of [this.levels, this.characters, this.gallery]) if (m.isOpen) m.close();
+    for (const m of [this.levels, this.characters, this.gallery, this.board]) if (m.isOpen) m.close();
     if (this.phase === 'playing') this.phase = 'menu';
     $('title-screen').hidden = true;
     open();
@@ -253,6 +257,29 @@ export class Game {
     if (this.menuOpen) return; // switching straight to another sheet
     if (this.phase === 'title') $('title-screen').hidden = false;
     if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
+  }
+
+  openBoard(): void {
+    const id = this.custom ? LEVELS[0]!.id : this.sim.level.id;
+    this.enterMenu(() => this.board.open(id));
+  }
+
+  /** 上榜: the clear card's replay link goes into a prefilled issue; a workflow verifies it. */
+  async submitRun(): Promise<void> {
+    if (!this.rec.shareable) {
+      this.hud.banner('這一輪太長了，無法上榜');
+      return;
+    }
+    const def = this.sim.level;
+    const code = await encodeReplay(this.rec.snapshot());
+    const replay = `https://s9606105.github.io/3Dgame/?level=${this.levelIndex + 1}#r=${code}`;
+    const url = scoreSubmitUrl(def.id, def.name, replay, this.curr.tick / 60);
+    // GitHub's issue form accepts long URLs, but browsers cap around 8 KB on some platforms.
+    if (url.length > 8000) {
+      this.hud.banner('這段重播太長，無法直接上榜，請縮短錄製次數再試');
+      return;
+    }
+    window.open(url, '_blank', 'noopener');
   }
 
   openGallery(): void {
@@ -652,6 +679,7 @@ export class Game {
         nextLabel: last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關',
         next: () => void this.loadLevel(this.levelIndex + 1),
         share: this.shareRun,
+        ...(vs === null ? { submit: () => void this.submitRun() } : {}),
         ...(t
           ? {
               stars: run.count,
@@ -747,6 +775,10 @@ export class Game {
 
   shareClicked(): void {
     this.card.share();
+  }
+
+  submitFromCard(): void {
+    this.card.submit();
   }
 
   next(): void {

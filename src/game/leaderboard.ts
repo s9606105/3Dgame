@@ -1,0 +1,127 @@
+/**
+ * MODULE: game/leaderboard
+ * Purpose: Per-level leaderboards with no database: players submit a replay link as a GitHub
+ *          issue, a workflow re-simulates it (the sim is deterministic, so the time cannot be
+ *          faked) and writes the board to the `leaderboard-data` branch; the game reads it from
+ *          raw.githubusercontent.com.
+ * Use case: fetchBoard() for the 排行榜 screen; scoreSubmitUrl() from the clear card;
+ *           mergeScore() in scripts/leaderboard.mjs.
+ *
+ * Why a separate branch: commits made by the workflow token do not trigger the Pages deploy,
+ * and score churn should not clutter main's history.
+ */
+
+import { REPO } from './gallery';
+
+export interface ScoreEntry {
+  /** GitHub login of the submitter. */
+  name: string;
+  /** Final-loop ticks at 60 Hz, as re-simulated by the workflow. */
+  ticks: number;
+  echoes: number;
+  /** Issue number holding the replay link (proof). */
+  issue: number;
+  /** ISO date of acceptance. */
+  at: string;
+}
+
+export interface Board {
+  v: 1;
+  levels: Record<string, ScoreEntry[]>;
+}
+
+export const BOARD_SIZE = 10;
+const BOARD_URL = `https://raw.githubusercontent.com/${REPO}/leaderboard-data/leaderboard.json`;
+const CACHE_KEY = 'echo-isles:board:v1';
+const CACHE_MS = 5 * 60_000;
+
+export const emptyBoard = (): Board => ({ v: 1, levels: {} });
+
+/** Faster wins; fewer echoes breaks ties; earlier submission breaks the rest. */
+const better = (a: ScoreEntry, b: ScoreEntry) => a.ticks - b.ticks || a.echoes - b.echoes || a.issue - b.issue;
+
+/**
+ * Adds a verified score. One entry per player per level (their best), top BOARD_SIZE kept.
+ * @param {Board} board Mutated and returned.
+ * @param {string} levelId
+ * @param {ScoreEntry} e
+ * @return {{ board: Board, rank: number | null, improved: boolean }} rank is 1-based, null if not on the board.
+ * Time: O(n log n), n ≤ BOARD_SIZE + 1
+ */
+export function mergeScore(board: Board, levelId: string, e: ScoreEntry): { board: Board; rank: number | null; improved: boolean } {
+  const list = board.levels[levelId] ?? [];
+  const mine = list.find((x) => x.name === e.name);
+  const improved = !mine || better(e, mine) < 0;
+  const next = improved ? [...list.filter((x) => x.name !== e.name), e] : list;
+  next.sort(better);
+  board.levels[levelId] = next.slice(0, BOARD_SIZE);
+  const i = board.levels[levelId]!.findIndex((x) => x.name === e.name);
+  return { board, rank: i < 0 ? null : i + 1, improved };
+}
+
+/** Untrusted JSON (a branch anyone with write access could edit) → a clean Board. */
+export function parseBoard(d: unknown): Board {
+  const out = emptyBoard();
+  const levels = (d as { levels?: unknown } | null)?.levels;
+  if (!levels || typeof levels !== 'object') return out;
+  for (const [id, list] of Object.entries(levels as Record<string, unknown>)) {
+    if (!/^\d{1,2}-\d$/.test(id) || !Array.isArray(list)) continue;
+    out.levels[id] = list
+      .filter(
+        (x): x is ScoreEntry =>
+          typeof x === 'object' && x !== null &&
+          typeof x.name === 'string' && Number.isInteger(x.ticks) && Number.isInteger(x.echoes) && Number.isInteger(x.issue) && typeof x.at === 'string',
+      )
+      .slice(0, BOARD_SIZE)
+      .map((x) => ({ name: x.name.slice(0, 40), ticks: x.ticks, echoes: x.echoes, issue: x.issue, at: x.at.slice(0, 10) }));
+  }
+  return out;
+}
+
+/**
+ * The current boards, cached 5 minutes. Never throws: offline means "no scores yet".
+ * @param {typeof fetch} [fetcher]
+ * @return {Promise<{ board: Board, error: string | null }>}
+ */
+export async function fetchBoard(fetcher: typeof fetch = fetch.bind(globalThis)): Promise<{ board: Board; error: string | null }> {
+  const now = Date.now();
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as { at: number; board: unknown } | null;
+    if (c && now - c.at < CACHE_MS) return { board: parseBoard(c.board), error: null };
+  } catch {
+    // No cache.
+  }
+  try {
+    const res = await fetcher(BOARD_URL, { cache: 'no-cache' });
+    if (res.status === 404) return { board: emptyBoard(), error: null }; // nobody has submitted yet
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const board = parseBoard(await res.json());
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ at: now, board }));
+    } catch {
+      // Uncached.
+    }
+    return { board, error: null };
+  } catch {
+    return { board: emptyBoard(), error: '連不上排行榜，等一下再看' };
+  }
+}
+
+/**
+ * A prefilled issue that submits a run. The workflow takes the level and time from the replay
+ * itself, never from the title or the text, so editing them changes nothing.
+ * @return {string}
+ */
+export function scoreSubmitUrl(levelId: string, levelName: string, replayUrl: string, secs: number): string {
+  const body = [
+    `我想上傳第 ${levelId} 關「${levelName}」的成績（約 ${secs.toFixed(1)} 秒）。`,
+    '',
+    replayUrl,
+    '',
+    '（請不要改上面的連結。機器人會重跑這段重播來驗證成績，幾分鐘內會回覆名次。）',
+  ].join('\n');
+  const q = new URLSearchParams({ title: `[成績] ${levelId} ${secs.toFixed(1)} 秒`, body });
+  return `https://github.com/${REPO}/issues/new?${q.toString()}`;
+}
+
+export const formatTicks = (t: number): string => (t / 60).toFixed(2);

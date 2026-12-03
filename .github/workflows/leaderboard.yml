@@ -1,0 +1,83 @@
+name: Leaderboard
+
+# A run submitted from the clear card (an issue titled "[成績] …" with a #r= replay link) is
+# re-simulated with the game's own deterministic sim. Only the re-run's result counts, so the
+# title and text cannot fake a time. Verified scores go to the `leaderboard-data` branch, which
+# the game reads from raw.githubusercontent.com: no database, no server.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  issues: write
+
+# Per issue only: a global group would keep just one pending run and silently drop the rest.
+# Concurrent writers are handled by the fetch → merge → non-force push retry loop below.
+concurrency:
+  group: leaderboard-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: startsWith(github.event.issue.title, '[成績]') && contains(github.event.issue.body, '#r=')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTH"
+          echo "AUTH=$AUTH" >> "$GITHUB_ENV"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin "${{ github.event.repository.default_branch }}"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Re-run the replay
+        id: verify
+        env:
+          MODE: verify
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: echo "result=$(node scripts/leaderboard.mjs | tail -n1)" >> "$GITHUB_OUTPUT"
+      - name: Merge into the board and publish
+        if: steps.verify.outputs.result == 'ok'
+        env:
+          MODE: merge
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          LOGIN: ${{ github.event.issue.user.login }}
+          BOARD_FILE: board.json
+        run: |
+          git config user.name "echo-isles-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            rm -f board.json; BASE=""
+            if git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin leaderboard-data 2>/dev/null; then
+              BASE=$(git rev-parse FETCH_HEAD)
+              git show "$BASE:leaderboard.json" > board.json 2>/dev/null || rm -f board.json
+            fi
+            [ "$(node scripts/leaderboard.mjs | tail -n1)" = changed ] || exit 0
+            BLOB=$(git hash-object -w board.json)
+            TREE=$(printf '100644 blob %s\tleaderboard.json\n' "$BLOB" | git mktree)
+            if [ -n "$BASE" ]; then COMMIT=$(git commit-tree "$TREE" -p "$BASE" -m "Score from issue #$ISSUE_NUMBER")
+            else COMMIT=$(git commit-tree "$TREE" -m "Leaderboard"); fi
+            # Not forced: if another submission landed first, the push is rejected and we re-merge.
+            if git -c http.extraheader="AUTHORIZATION: basic $AUTH" push origin "$COMMIT:refs/heads/leaderboard-data"; then exit 0; fi
+            sleep $((attempt * 3))
+          done
+          echo "Could not publish after 5 attempts" >&2
+          exit 1
+      - name: Reply
+        if: always() && hashFiles('report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" -F body=@report.md > /dev/null
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/labels" -f "labels[]=score" > /dev/null || true

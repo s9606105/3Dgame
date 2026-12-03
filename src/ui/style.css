@@ -1042,3 +1042,12 @@ a.button-link {
 #gallery-list + .actions {
   margin-top: 18px;
 }
+
+/* Leaderboard */
+.board-pick { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 8px 0; font-size: 14px; }
+.board-pick select { font: inherit; padding: 6px 8px; border-radius: 8px; max-width: 70vw; }
+ol.board { list-style: none; padding: 0; margin: 8px 0; text-align: left; }
+ol.board li { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+ol.board .rank { text-align: center; font-variant-numeric: tabular-nums; }
+ol.board .who { color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ol.board .time { font-variant-numeric: tabular-nums; opacity: 0.85; font-size: 14px; }

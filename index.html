@@ -49,9 +49,11 @@
           <button id="board-hud-btn" type="button" aria-label="排行榜">排行榜</button>
           <button id="relay-hud-btn" type="button" aria-label="把回聲傳給朋友接力">接力</button>
           <button id="music-hud-btn" type="button" aria-pressed="true">音樂：開</button>
+          <button id="playtest-hud-btn" type="button" aria-label="試玩紀錄">試玩紀錄</button>
           <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
           <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
           <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+          <button id="lang-hud-btn" type="button" aria-label="Language / 語言">English</button>
         </div>
       </nav>
       <div id="banner" role="status" aria-live="polite"></div>
@@ -71,6 +73,7 @@
           <button id="board-btn" type="button" class="secondary">排行榜</button>
           <button id="character-btn" type="button" class="secondary">選擇角色</button>
           <button id="editor-btn" type="button" class="secondary">關卡編輯器</button>
+          <button id="lang-btn" type="button" class="secondary" aria-label="Language / 語言">English</button>
         </div>
         <p class="note" id="daily-note"></p>
         <ul class="how">
@@ -95,6 +98,21 @@
           <button id="submit-btn" type="button" class="secondary" hidden>上榜</button>
         </div>
         <input id="share-url" type="text" readonly hidden aria-label="分享連結" />
+      </div>
+    </section>
+
+    <section id="playtest-screen" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">PLAYTEST</p>
+        <h2 class="small">試玩紀錄</h2>
+        <p class="note" id="playtest-note"></p>
+        <div id="playtest-list"></div>
+        <div class="actions">
+          <button id="playtest-report" type="button">回報到 GitHub</button>
+          <button id="playtest-copy" type="button" class="secondary">複製紀錄</button>
+          <button id="playtest-clear" type="button" class="secondary">清除</button>
+          <button id="playtest-close" type="button" class="secondary">關閉</button>
+        </div>
       </div>
     </section>
 

@@ -375,6 +375,17 @@ body.touch #hud-echo {
   padding: 8px 14px;
 }
 
+/* Live guidance on the first levels: warmer, with a marker so it reads as "do this now". */
+#hud-hint.coach {
+  background: rgba(255, 214, 122, 0.92);
+  color: #2a2440;
+  font-weight: 600;
+}
+#hud-hint.coach::before {
+  content: '▶ ';
+  color: #c76b00;
+}
+
 body.touch #hud-hint {
   font-size: 12px;
   padding: 8px 12px;

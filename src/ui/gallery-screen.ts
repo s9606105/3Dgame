@@ -5,6 +5,7 @@
  */
 
 import { type GalleryEntry, REPO, loadGallery } from '../game/gallery';
+import { t } from '../i18n/i18n';
 
 export class GalleryScreen {
   private readonly screen = document.getElementById('gallery-screen') as HTMLElement;
@@ -31,13 +32,13 @@ export class GalleryScreen {
   open(): void {
     this.screen.hidden = false;
     document.exitPointerLock?.();
-    this.status.textContent = '讀取投稿中…';
+    this.status.textContent = t('讀取投稿中…');
     this.list.replaceChildren();
     void loadGallery().then((g) => {
       if (this.screen.hidden) return;
       const frag = document.createDocumentFragment();
-      frag.append(this.section('玩家投稿', g.live, g.error ?? (g.live.length ? null : '還沒有通過審核的投稿，做一關來當第一個吧！')));
-      frag.append(this.section('精選', g.curated, null));
+      frag.append(this.section(t('玩家投稿'), g.live, g.error ?? (g.live.length ? null : t('還沒有通過審核的投稿，做一關來當第一個吧！'))));
+      frag.append(this.section(t('精選'), g.curated, null));
       this.list.replaceChildren(frag);
       this.status.textContent = '';
     });
@@ -62,7 +63,7 @@ export class GalleryScreen {
       b.type = 'button';
       const name = document.createElement('span');
       name.className = 'g-name';
-      name.textContent = e.title; // untrusted: text only
+      name.textContent = t(e.title); // untrusted: text only (t() only maps the built-in defaults)
       const meta = document.createElement('span');
       meta.className = 'num';
       meta.textContent = `by ${e.author}`;

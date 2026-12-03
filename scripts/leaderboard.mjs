@@ -25,7 +25,7 @@ try {
     const v = JSON.parse(readFileSync(env('VERIFIED_FILE', 'verified.json'), 'utf8'));
     const file = env('BOARD_FILE', 'leaderboard.json');
     const board = parseBoard(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
-    const entry = { name: env('LOGIN'), ticks: v.ticks, echoes: v.echoes, issue: Number(env('ISSUE_NUMBER')), at: new Date().toISOString().slice(0, 10) };
+    const entry = { name: env('LOGIN'), ticks: v.ticks, echoes: v.echoes, issue: Number(env('ISSUE_NUMBER')), at: new Date().toISOString().slice(0, 10), pv: v.pv };
     const { rank, improved } = mergeScore(board, v.levelId, entry);
     const run = `第 ${v.levelId} 關「${v.levelName}」，重跑結果 **${formatTicks(v.ticks)} 秒**、回聲 ${v.echoes} 個`;
     let report;

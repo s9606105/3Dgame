@@ -9,6 +9,7 @@
  */
 
 import type { Command } from './input';
+import { t } from '../i18n/i18n';
 
 const STICK_RADIUS = 56;
 
@@ -41,11 +42,11 @@ export class TouchControls {
 
     const buttons = el('div', 'touch-buttons');
     buttons.append(
-      this.button('跳', 'btn-jump', () => (this.jump = true), () => (this.jump = false)),
-      this.button('拿', 'btn-grab', () => (this.grab = true), () => (this.grab = false)),
-      this.button('錄', 'btn-rec', () => this.push('record')),
-      this.button('回溯', 'btn-rewind', () => this.push('rewind')),
-      this.button('刪除', 'btn-del', () => this.push('deleteEcho')),
+      this.button(t('跳'), 'btn-jump', () => (this.jump = true), () => (this.jump = false)),
+      this.button(t('拿'), 'btn-grab', () => (this.grab = true), () => (this.grab = false)),
+      this.button(t('錄'), 'btn-rec', () => this.push('record')),
+      this.button(t('回溯'), 'btn-rewind', () => this.push('rewind')),
+      this.button(t('刪除'), 'btn-del', () => this.push('deleteEcho')),
     );
     this.root.append(buttons);
     document.body.append(this.root);

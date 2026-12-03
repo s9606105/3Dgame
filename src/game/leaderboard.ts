@@ -12,6 +12,7 @@
  */
 
 import { REPO } from './gallery';
+import { t } from '../i18n/i18n';
 
 export interface ScoreEntry {
   /** GitHub login of the submitter. */
@@ -23,6 +24,8 @@ export interface ScoreEntry {
   issue: number;
   /** ISO date of acceptance. */
   at: string;
+  /** PHYSICS_VERSION the run was verified under (absent on entries from before it existed = 1). */
+  pv?: number;
 }
 
 export interface Board {
@@ -73,7 +76,14 @@ export function parseBoard(d: unknown): Board {
           typeof x.name === 'string' && Number.isInteger(x.ticks) && Number.isInteger(x.echoes) && Number.isInteger(x.issue) && typeof x.at === 'string',
       )
       .slice(0, BOARD_SIZE)
-      .map((x) => ({ name: x.name.slice(0, 40), ticks: x.ticks, echoes: x.echoes, issue: x.issue, at: x.at.slice(0, 10) }));
+      .map((x) => ({
+        name: x.name.slice(0, 40),
+        ticks: x.ticks,
+        echoes: x.echoes,
+        issue: x.issue,
+        at: x.at.slice(0, 10),
+        ...(Number.isInteger(x.pv) ? { pv: x.pv } : {}),
+      }));
   }
   return out;
 }
@@ -103,7 +113,7 @@ export async function fetchBoard(fetcher: typeof fetch = fetch.bind(globalThis))
     }
     return { board, error: null };
   } catch {
-    return { board: emptyBoard(), error: '連不上排行榜，等一下再看' };
+    return { board: emptyBoard(), error: t('連不上排行榜，等一下再看') };
   }
 }
 
@@ -114,14 +124,19 @@ export async function fetchBoard(fetcher: typeof fetch = fetch.bind(globalThis))
  */
 export function scoreSubmitUrl(levelId: string, levelName: string, replayUrl: string, secs: number): string {
   const body = [
-    `我想上傳第 ${levelId} 關「${levelName}」的成績（約 ${secs.toFixed(1)} 秒）。`,
+    t('我想上傳第 {id} 關「{name}」的成績（約 {s} 秒）。', { id: levelId, name: levelName, s: secs.toFixed(1) }),
     '',
     replayUrl,
     '',
-    '（請不要改上面的連結。機器人會重跑這段重播來驗證成績，幾分鐘內會回覆名次。）',
+    t('（請不要改上面的連結。機器人會重跑這段重播來驗證成績，幾分鐘內會回覆名次。）'),
   ].join('\n');
-  const q = new URLSearchParams({ title: `[成績] ${levelId} ${secs.toFixed(1)} 秒`, body });
+  // The "[成績]" prefix is what the workflow matches: never translated.
+  const q = new URLSearchParams({ title: `[成績] ${levelId} ${t('{s} 秒', { s: secs.toFixed(1) })}`, body });
   return `https://github.com/${REPO}/issues/new?${q.toString()}`;
 }
+
+/** Per-account and whole-repo submission caps per hour, enforced by the workflow before it runs anything. */
+export const RATE_PER_USER = 5;
+export const RATE_TOTAL = 60;
 
 export const formatTicks = (t: number): string => (t / 60).toFixed(2);

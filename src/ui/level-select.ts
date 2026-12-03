@@ -4,9 +4,10 @@
  * Use case: levelSelect.open(currentIndex) from the title or the in-game menu button.
  */
 
-import { ISLAND_NAMES, LEVELS } from '../sim/levels';
+import { LEVELS } from '../sim/levels';
 import { starText } from '../sim/stars';
 import type { Progress } from './progress';
+import { islandName, levelName, t } from '../i18n/i18n';
 
 export class LevelSelect {
   private readonly screen = document.getElementById('levels-screen') as HTMLElement;
@@ -29,7 +30,7 @@ export class LevelSelect {
     for (const [island, idxs] of groups) {
       const h = document.createElement('div');
       h.className = 'island-name';
-      h.textContent = ISLAND_NAMES[island] ?? `第 ${island} 座島`;
+      h.textContent = islandName(island);
       const grid = document.createElement('div');
       grid.className = 'level-grid';
       for (const i of idxs) {
@@ -45,8 +46,8 @@ export class LevelSelect {
         num.textContent = l.id;
         const meta = document.createElement('span');
         meta.className = 'meta';
-        meta.textContent = best !== undefined ? `${starText(this.progress.stars(l.id).count)} · ${best.toFixed(1)} 秒` : open ? '' : '未解鎖';
-        b.append(num, document.createTextNode(l.name), meta);
+        meta.textContent = best !== undefined ? `${starText(this.progress.stars(l.id).count)} · ${t('{s} 秒', { s: best.toFixed(1) })}` : open ? '' : t('未解鎖');
+        b.append(num, document.createTextNode(levelName(l)), meta);
         b.addEventListener('click', () => {
           this.close();
           this.onPick(i);
@@ -57,7 +58,7 @@ export class LevelSelect {
     }
     this.list.replaceChildren(frag);
     const stars = document.getElementById('levels-stars');
-    if (stars) stars.textContent = `★ ${this.progress.totalStars} / ${LEVELS.length * 3}　每關三顆星：通關、回聲不超過目標、時間在目標內`;
+    if (stars) stars.textContent = `★ ${this.progress.totalStars} / ${LEVELS.length * 3}　${t('每關三顆星：通關、回聲不超過目標、時間在目標內')}`;
     this.screen.hidden = false;
     document.exitPointerLock?.();
   }

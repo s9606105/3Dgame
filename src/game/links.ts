@@ -15,6 +15,7 @@ import { Sim, initPhysics } from '../sim/sim';
 import type { Hud } from '../ui/hud';
 import { Progress } from '../ui/progress';
 import type { Game } from './game';
+import { t } from '../i18n/i18n';
 
 export async function handleLinks(game: Game, hud: Hud, progress: Progress): Promise<void> {
   const hash = new URLSearchParams(location.hash.slice(1));
@@ -24,11 +25,11 @@ export async function handleLinks(game: Game, hud: Hud, progress: Progress): Pro
   if (progressCode) {
     try {
       const n = progress.merge(Progress.decode(progressCode));
-      hud.banner(n ? `已還原 ${n} 關的進度` : '進度已是最新，不需要還原', 3000);
+      hud.banner(n ? t('已還原 {n} 關的進度', { n }) : t('進度已是最新，不需要還原'), 3000);
       history.replaceState(null, '', location.pathname + location.search);
     } catch (err) {
       console.warn('progress link rejected', err);
-      hud.banner('這個進度連結無效或已損壞', 3000);
+      hud.banner(t('這個進度連結無效或已損壞'), 3000);
     }
   }
 
@@ -41,7 +42,7 @@ export async function handleLinks(game: Game, hud: Hud, progress: Progress): Pro
       game.offerCustom(lv);
     } catch (err) {
       console.warn('level link rejected', err);
-      hud.banner('這個關卡連結無效或已損壞', 3000);
+      hud.banner(t('這個關卡連結無效或已損壞'), 3000);
     }
   }
 
@@ -59,7 +60,7 @@ export async function handleLinks(game: Game, hud: Hud, progress: Progress): Pro
       game.offerChallenge(log, result, index);
     } catch (err) {
       console.warn('share link rejected', err);
-      hud.banner('這個挑戰連結無效或已損壞', 3000);
+      hud.banner(t('這個挑戰連結無效或已損壞'), 3000);
     }
   }
 
@@ -79,7 +80,7 @@ export async function handleLinks(game: Game, hud: Hud, progress: Progress): Pro
       game.offerRelay(log, index, echoes);
     } catch (err) {
       console.warn('relay link rejected', err);
-      hud.banner('這個接力連結無效或已損壞', 3000);
+      hud.banner(t('這個接力連結無效或已損壞'), 3000);
     }
   }
 }

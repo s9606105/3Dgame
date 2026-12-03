@@ -38,6 +38,8 @@ import type { GalleryScreen } from '../ui/gallery-screen';
 import type { BoardScreen } from '../ui/board-screen';
 import { scoreSubmitUrl } from './leaderboard';
 import { Coach } from './coach';
+import { PlaytestLog } from './playtest';
+import type { PlaytestScreen } from '../ui/playtest-screen';
 import { Hud } from '../ui/hud';
 import { LevelSelect } from '../ui/level-select';
 import { Progress } from '../ui/progress';
@@ -118,8 +120,13 @@ export class Game {
     private readonly characters: CharacterSelect,
     private readonly gallery: GalleryScreen,
     private readonly board: BoardScreen,
+    private readonly playtest: PlaytestLog,
+    private readonly playtestScreen: PlaytestScreen,
   ) {
     board.onClose = () => this.leaveMenu();
+    playtestScreen.onClose = () => this.leaveMenu();
+    document.addEventListener('visibilitychange', () => document.hidden && playtest.flushTime());
+    window.addEventListener('pagehide', () => playtest.end());
     gallery.onPlay = (code) => void this.playFromGallery(code);
     gallery.onMake = () => {
       if (this.phase === 'menu') this.phase = 'playing';
@@ -160,6 +167,8 @@ export class Game {
     } else if (!watch) this.struggles++; // restarting the same level counts as being stuck
     this.levelIndex = next;
     this.watchKind = kind;
+    if (watch) this.playtest.end();
+    else this.playtest.begin(LEVELS[next]!.id);
     await this.loadDef(LEVELS[this.levelIndex]!, watch);
   }
 
@@ -168,6 +177,7 @@ export class Game {
     if (this.loading) return;
     this.custom = { lv, source };
     this.daily = daily;
+    this.playtest.end();
     await this.loadDef(compile(lv), null);
     this.hud.banner(daily ? `每日挑戰 #${daily.day}・週六玩家關卡：${lv.name}` : source === 'editor' ? '試玩中：通關後就能分享' : lv.name, 2600);
   }
@@ -223,7 +233,7 @@ export class Game {
   playDaily(): void {
     if (this.phase === 'editor') return;
     const d = dailyFor(new Date());
-    for (const m of [this.levels, this.characters, this.gallery, this.board]) if (m.isOpen) m.close();
+    for (const m of [this.levels, this.characters, this.gallery, this.board, this.playtestScreen]) if (m.isOpen) m.close();
     for (const id of ['complete-screen', 'custom-screen', 'challenge-screen', 'relay-screen']) $(id).hidden = true;
     if (this.phase === 'title') this.start();
     this.phase = 'playing';
@@ -264,13 +274,13 @@ export class Game {
 
   /** True while any menu sheet covers the game; game commands are ignored then. */
   private get menuOpen(): boolean {
-    return this.levels.isOpen || this.characters.isOpen || this.gallery.isOpen || this.board.isOpen;
+    return this.levels.isOpen || this.characters.isOpen || this.gallery.isOpen || this.board.isOpen || this.playtestScreen.isOpen;
   }
 
   private enterMenu(open: () => void): void {
     if (this.phase === 'editor') return;
     // Close a sheet that is already up first: its onClose may resume play, which we then pause.
-    for (const m of [this.levels, this.characters, this.gallery, this.board]) if (m.isOpen) m.close();
+    for (const m of [this.levels, this.characters, this.gallery, this.board, this.playtestScreen]) if (m.isOpen) m.close();
     if (this.phase === 'playing') this.phase = 'menu';
     $('title-screen').hidden = true;
     open();
@@ -280,6 +290,10 @@ export class Game {
     if (this.menuOpen) return; // switching straight to another sheet
     if (this.phase === 'title') $('title-screen').hidden = false;
     if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
+  }
+
+  openPlaytest(): void {
+    this.enterMenu(() => this.playtestScreen.open());
   }
 
   openBoard(): void {
@@ -507,8 +521,10 @@ export class Game {
         this.rig.kick(0.12);
         for (const ec of this.curr.echoes) this.fx.burst(PALETTE.echo, ec.x, ec.y + 0.8, ec.z, 18, 3);
       } else if (e.type === 'complete') {
+        if (!this.driver && !this.custom) this.playtest.clear(this.sim.level.id);
         this.onComplete();
       } else {
+        if (e.type === 'fall' && !this.driver && !this.custom) this.playtest.count(this.sim.level.id, 'falls');
         playFeedback(e, { audio: this.audio, hud: this.hud, fx: this.fx, view: this.view, rig: this.rig, level: this.sim.level, held: this.curr.player.held ?? -1 });
       }
     }
@@ -517,6 +533,12 @@ export class Game {
   /** Applies a session action to the live sim and logs it for sharing. Ignored while watching. */
   private act(a: ReplayAction): void {
     if (this.phase !== 'playing' || this.driver) return;
+    if (!this.custom) {
+      const id = this.sim.level.id;
+      if (a === 'rewind') this.playtest.count(id, 'rewinds');
+      else if (a === 'deleteEcho') this.playtest.count(id, 'deletes');
+      else if (!this.sim.isRecording) this.playtest.count(id, 'records');
+    }
     this.rec.action(a);
     applyAction(this.sim, a);
   }
@@ -565,6 +587,7 @@ export class Game {
       const { default: solutions } = (await import('../sim/solutions.json')) as { default: Record<string, string> };
       const code = solutions[LEVELS[this.levelIndex]!.id];
       if (!code) throw new Error('no solution');
+      this.playtest.count(LEVELS[this.levelIndex]!.id, 'solutions');
       await this.loadLevel(this.levelIndex, await decodeReplay(code), 'solution');
     } catch (err) {
       console.warn(err);

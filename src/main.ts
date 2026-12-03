@@ -15,6 +15,8 @@ import { CharacterSelect } from './ui/character-select';
 import { Editor } from './ui/editor';
 import { GalleryScreen } from './ui/gallery-screen';
 import { BoardScreen } from './ui/board-screen';
+import { PlaytestScreen } from './ui/playtest-screen';
+import { PlaytestLog } from './game/playtest';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
 import { Progress } from './ui/progress';
@@ -52,9 +54,11 @@ async function boot(): Promise<void> {
     const characters = new CharacterSelect();
     const gallery = new GalleryScreen();
     const board = new BoardScreen();
-    hud.setTech(`${stage.backend} · v1.3`);
+    const playtest = PlaytestLog.load();
+    const playtestScreen = new PlaytestScreen(playtest, 'v1.4');
+    hud.setTech(`${stage.backend} · v1.4`);
     hud.setTouch(input.isTouch);
-    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery, board);
+    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery, board, playtest, playtestScreen);
 
     const params = new URLSearchParams(location.search);
     const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
@@ -102,6 +106,7 @@ async function boot(): Promise<void> {
       audio.unlock();
       showMusic(audio.toggleMusic());
     });
+    document.getElementById('playtest-hud-btn')?.addEventListener('click', () => game.openPlaytest());
     document.getElementById('relay-hud-btn')?.addEventListener('click', () => void game.shareRelay());
     document.getElementById('relay-accept')?.addEventListener('click', () => void game.acceptRelay());
     document.getElementById('submit-btn')?.addEventListener('click', () => game.submitFromCard());

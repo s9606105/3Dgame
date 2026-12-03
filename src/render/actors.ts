@@ -24,15 +24,16 @@ const SCARF = new THREE.TorusGeometry(0.33, 0.06, 8, 24);
 
 /**
  * Builds an actor.
- * @param {'player' | 'echo'} kind
+ * @param {'player' | 'echo' | 'ghost'} kind Echoes are cyan; a challenge ghost is gold.
  * @return {Actor}
  */
-export function makeActor(kind: 'player' | 'echo'): Actor {
-  const ghost = kind === 'echo';
+export function makeActor(kind: 'player' | 'echo' | 'ghost'): Actor {
+  const ghost = kind !== 'player';
+  const tint = kind === 'ghost' ? 0xffc94a : PALETTE.echo;
   const bodyMat = ghost
     ? new THREE.MeshStandardMaterial({
-        color: PALETTE.echo,
-        emissive: PALETTE.echo,
+        color: tint,
+        emissive: tint,
         emissiveIntensity: 0.55,
         transparent: true,
         opacity: 0.5,

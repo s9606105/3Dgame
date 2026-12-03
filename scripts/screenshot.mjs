@@ -7,7 +7,7 @@
  */
 import { preview } from 'vite';
 import { chromium } from 'playwright';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 const out = process.argv[2] ?? 'screenshots';
 mkdirSync(out, { recursive: true });
@@ -86,11 +86,34 @@ try {
   await page.goto(url('level=11&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.waitForTimeout(800);
-  await hold('KeyD', 650);
-  await hold('KeyW', 120);
-  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.fans[0] === true, null, { timeout: 8000 });
+  // Hold keys until the sim reaches a state, not for a fixed time: a slow software GPU
+  // advances fewer ticks per wall-clock second (this flaked on CI as a timeout).
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.player.x > 3.1, null, { timeout: 60000 });
+  await page.keyboard.up('KeyD');
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.fans[0] === true, null, { timeout: 60000 });
+  await page.keyboard.up('KeyW');
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/7-fan.png` });
+
+  // Share link: challenge card, then racing the gold ghost, then watching the replay.
+  const shareCode = readFileSync(new URL('../tests/fixtures/share-3-1.txt', import.meta.url), 'utf8').trim();
+  await page.goto(`${url('level=11')}#r=${shareCode}`);
+  await page.waitForFunction(() => window.__echo?.game.debugState().challenge !== null, null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}/8-challenge.png` });
+  await page.click('#challenge-accept');
+  // Stand still and let the gold ghost walk ahead toward the fan.
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.tick > 100, null, { timeout: 60000 });
+  await page.screenshot({ path: `${out}/9-ghost.png` });
+  // A different query string forces a real navigation (a hash-only change would not reload).
+  await page.goto(`${url('level=11&watch')}#r=${shareCode}`);
+  await page.waitForFunction(() => window.__echo?.game.debugState().challenge !== null, null, { timeout: 30000 });
+  await page.click('#challenge-watch');
+  await page.waitForFunction(() => window.__echo.game.debugState().phase === 'complete', null, { timeout: 60000 });
+  await page.waitForSelector('#complete-screen:not([hidden])');
+  await page.screenshot({ path: `${out}/10-replay-done.png` });
 
   // Level select (all unlocked via ?all).
   await page.goto(url('level=1&all'));

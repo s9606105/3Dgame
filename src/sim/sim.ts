@@ -115,6 +115,12 @@ interface PlatformState {
 const vec = (x = 0, y = 0, z = 0): Vec3 => ({ x, y, z });
 const copy = (a: Vec3): Vec3 => ({ x: a.x, y: a.y, z: a.z });
 const smooth = (t: number): number => t * t * (3 - 2 * t);
+/**
+ * Vector length via sqrt, which IEEE 754 requires to be correctly rounded. Math.hypot is not,
+ * and engines differ in its last bit: that would make a share-link replay recorded in one
+ * browser drift in another. Every value that feeds physics must avoid it.
+ */
+const len3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
 
 /** Shortest-path angle interpolation. */
 function lerpAngle(a: number, b: number, t: number): number {
@@ -459,7 +465,7 @@ export class Sim {
       if (active) {
         if (pl.pause > 0) pl.pause--;
         else {
-          const len = Math.hypot(def.to.x - def.from.x, def.to.y - def.from.y, def.to.z - def.from.z);
+          const len = len3(def.to.x - def.from.x, def.to.y - def.from.y, def.to.z - def.from.z);
           pl.t += (pl.dir * def.speed * DT) / len;
           if (pl.t >= 1) {
             pl.t = 1;
@@ -519,14 +525,14 @@ export class Sim {
     const p = this.player;
 
     // Horizontal velocity approaches the target as a vector, so diagonals are not faster.
-    const len = Math.hypot(input.moveX, input.moveZ);
+    const len = len3(input.moveX, 0, input.moveZ);
     const k = len > 1 ? 1 / len : 1;
     const tx = input.moveX * k * MOVE_SPEED;
     const tz = input.moveZ * k * MOVE_SPEED;
     const accel = (p.grounded ? GROUND_ACCEL : AIR_ACCEL) * DT;
     const dvx = tx - p.vel.x;
     const dvz = tz - p.vel.z;
-    const dvl = Math.hypot(dvx, dvz);
+    const dvl = len3(dvx, 0, dvz);
     if (dvl <= accel) {
       p.vel.x = tx;
       p.vel.z = tz;

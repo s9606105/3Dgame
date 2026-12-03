@@ -589,3 +589,21 @@ body.touch #hud-hint {
 body.touch #hud-echo {
   top: 64px;
 }
+
+/* ---------------------------------------------------------------- sharing */
+
+#share-url {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 2px solid #ddd3f3;
+  border-radius: 12px;
+  font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--ink);
+  background: #fff;
+}
+
+#share-url[hidden] {
+  display: none;
+}

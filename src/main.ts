@@ -15,8 +15,20 @@ import { Fx } from './render/fx';
 import { LevelView } from './render/level-view';
 import { PALETTE, Stage } from './render/stage';
 import { LEVELS } from './sim/levels';
+import {
+  type InputLog,
+  InputRecorder,
+  ReplayDriver,
+  type ReplayAction,
+  type ReplayResult,
+  analyseReplay,
+  applyAction,
+  decodeReplay,
+  encodeReplay,
+  levelOf,
+} from './sim/replay';
 import { DT, Sim, initPhysics } from './sim/sim';
-import type { SimEvent, Snapshot } from './sim/types';
+import type { ActorPose, SimEvent, Snapshot } from './sim/types';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
 import { Progress } from './ui/progress';
@@ -24,6 +36,15 @@ import { Progress } from './ui/progress';
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
 
 type Phase = 'title' | 'playing' | 'complete' | 'menu';
+
+/** A friend's verified clear, opened from a share link. */
+interface Challenge {
+  log: InputLog;
+  result: ReplayResult;
+  levelIndex: number;
+}
+
+const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 class Game {
   private sim!: Sim;
@@ -40,6 +61,12 @@ class Game {
   private readonly fx = new Fx();
   private readonly target = new THREE.Vector3();
   private loading = false;
+  /** Every live session is logged so a clear can be shared as a link. */
+  private rec!: InputRecorder;
+  /** Set while watching a friend's replay instead of playing. */
+  private driver: ReplayDriver | null = null;
+  challenge: Challenge | null = null;
+  private nextAction: () => void = () => undefined;
 
   constructor(
     private readonly stage: Stage,
@@ -63,7 +90,7 @@ class Game {
     window.addEventListener('resize', () => stage.resize());
   }
 
-  async loadLevel(index: number): Promise<void> {
+  async loadLevel(index: number, watch: InputLog | null = null): Promise<void> {
     if (this.loading) return;
     this.loading = true;
     try {
@@ -74,6 +101,8 @@ class Game {
       this.fx.clear();
       await initPhysics();
       this.sim = new Sim(def);
+      this.rec = new InputRecorder(def.id);
+      this.driver = watch ? new ReplayDriver(watch) : null;
       this.view = new LevelView(this.stage, def);
       this.curr = this.sim.snapshot();
       this.prev = this.curr;
@@ -82,8 +111,10 @@ class Game {
       this.rig.reset(this.target, def.spawnYaw);
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
       this.hud.update(this.curr, def.maxEchoes);
-      (document.getElementById('complete-screen') as HTMLElement).hidden = true;
+      $('complete-screen').hidden = true;
       if (this.phase !== 'title') this.phase = 'playing';
+      if (this.driver) this.hud.banner('回放中：朋友的通關', 2200);
+      else if (this.ghostFor(this.levelIndex)) this.hud.banner(`挑戰：${this.challengeSecs()} 秒內到終點`, 2200);
       const url = new URL(location.href);
       url.searchParams.set('level', String(this.levelIndex + 1));
       history.replaceState(null, '', url);
@@ -117,8 +148,16 @@ class Game {
         this.acc += dt;
         while (this.acc >= DT) {
           this.handleCommands(this.input.takeCommands());
-          if (this.loading) break;
-          this.sim.step(this.input.frame(this.rig.yaw));
+          if (this.loading || this.phase !== 'playing') break;
+          if (this.driver) {
+            this.input.frame(this.rig.yaw); // keep input state fresh; the replay ignores it
+            if (!this.driver.step(this.sim)) {
+              this.onReplayEnd();
+              break;
+            }
+          } else {
+            this.sim.step(this.rec.frame(this.input.frame(this.rig.yaw)));
+          }
           this.prev = this.curr;
           this.curr = this.sim.snapshot();
           this.handleEvents(this.sim.drainEvents());
@@ -143,6 +182,7 @@ class Game {
     this.rig.update(dt, this.target, orbit, this.view.cameraBlockers);
     this.stage.followShadow(p.x, p.z);
     this.hud.update(this.curr, this.sim.level.maxEchoes);
+    this.view.setGhost(this.ghostPose(alpha), this.time);
 
     // Ambient particles: echo trails and goal sparkles.
     if (++this.trailTick % 3 === 0) {
@@ -169,7 +209,7 @@ class Game {
         else this.openLevels();
         continue;
       }
-      if (this.levels.isOpen) continue;
+      if (this.levels.isOpen || !$('challenge-screen').hidden) continue;
       if (this.phase === 'title') {
         this.start();
         continue;
@@ -180,21 +220,15 @@ class Game {
       }
       switch (c) {
         case 'record':
-          if (this.phase !== 'playing') break;
-          if (this.sim.isRecording) this.sim.stopRecording();
-          else this.sim.startRecording();
-          break;
         case 'rewind':
-          if (this.phase === 'playing') this.sim.rewind();
-          break;
         case 'deleteEcho':
-          if (this.phase === 'playing') this.sim.deleteLastEcho();
+          this.act(c);
           break;
         case 'restartLevel':
           void this.loadLevel(this.levelIndex);
           break;
         case 'next':
-          if (this.phase === 'complete') void this.loadLevel(this.levelIndex + 1);
+          this.next();
           break;
         case 'mute':
           this.hud.banner(this.audio.toggleMute() ? '已靜音' : '音效開啟');
@@ -279,6 +313,104 @@ class Game {
     }
   }
 
+  /** Applies a session action to the live sim and logs it for sharing. Ignored while watching. */
+  private act(a: ReplayAction): void {
+    if (this.phase !== 'playing' || this.driver) return;
+    this.rec.action(a);
+    applyAction(this.sim, a);
+  }
+
+  private ghostFor(index: number): ActorPose[] | null {
+    const c = this.challenge;
+    return c && c.levelIndex === index && !this.driver ? c.result.ghost : null;
+  }
+
+  private challengeSecs(): string {
+    return ((this.challenge?.result.ticks ?? 0) / 60).toFixed(1);
+  }
+
+  /** Ghost pose for the current loop tick; it waits at the goal once it has arrived. */
+  private ghostPose(alpha: number): ActorPose | null {
+    const g = this.ghostFor(this.levelIndex);
+    if (!g || g.length === 0) return null;
+    const at = (t: number) => g[Math.min(g.length - 1, Math.max(0, t))]!;
+    const a = this.prev.epoch === this.curr.epoch ? alpha : 1;
+    const p = at(this.prev.tick);
+    const c = at(this.curr.tick);
+    return {
+      x: p.x + (c.x - p.x) * a,
+      y: p.y + (c.y - p.y) * a,
+      z: p.z + (c.z - p.z) * a,
+      yaw: c.yaw,
+      speed: c.speed,
+      grounded: c.grounded,
+    };
+  }
+
+  /** Replay ran out of input without reaching the goal (should not happen for verified links). */
+  private onReplayEnd(): void {
+    this.phase = 'complete';
+    this.showComplete('回放', this.sim.level.name, '回放結束。', '換我挑戰', () => this.acceptChallenge(), false);
+  }
+
+  private showComplete(kicker: string, title: string, stats: string, nextLabel: string, next: () => void, share: boolean): void {
+    $('complete-kicker').textContent = kicker;
+    $('complete-title').textContent = title;
+    $('complete-stats').textContent = stats;
+    $('next-btn').textContent = nextLabel;
+    $('share-btn').hidden = !share;
+    $('share-url').hidden = true;
+    this.nextAction = next;
+    $('complete-screen').hidden = false;
+    document.exitPointerLock?.();
+  }
+
+  acceptChallenge(): void {
+    const c = this.challenge;
+    if (!c) return;
+    $('challenge-screen').hidden = true;
+    this.start();
+    this.phase = 'playing';
+    void this.loadLevel(c.levelIndex);
+  }
+
+  watchChallenge(): void {
+    const c = this.challenge;
+    if (!c) return;
+    $('challenge-screen').hidden = true;
+    this.start();
+    this.phase = 'playing';
+    void this.loadLevel(c.levelIndex, c.log);
+  }
+
+  /**
+   * Encodes this session as a link and hands it to the share sheet or the clipboard.
+   * Falls back to showing the link in a text box when neither is allowed.
+   */
+  async share(): Promise<void> {
+    if (!this.rec.shareable) {
+      this.hud.banner('這一輪太長了，無法做成連結');
+      return;
+    }
+    const code = await encodeReplay(this.rec.snapshot());
+    const url = `${location.origin}${location.pathname}?level=${this.levelIndex + 1}#r=${code}`;
+    const def = this.sim.level;
+    const text = `我用 ${(this.curr.tick / 60).toFixed(1)} 秒通過了回聲島「${def.name}」，來挑戰我！`;
+    try {
+      if (this.input.isTouch && navigator.share) {
+        await navigator.share({ title: '回聲島挑戰', text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      this.hud.banner('挑戰連結已複製，貼給朋友吧');
+    } catch {
+      const box = $('share-url') as HTMLInputElement;
+      box.value = url;
+      box.hidden = false;
+      box.select();
+    }
+  }
+
   private onComplete(): void {
     this.phase = 'complete';
     this.audio.play('complete');
@@ -287,30 +419,55 @@ class Game {
     this.fx.burst(PALETTE.echo, g.x, g.y, g.z, 30, 4, 1.2, 1);
     const def = this.sim.level;
     const secs = this.curr.tick / 60;
+    if (this.driver) {
+      window.setTimeout(
+        () =>
+          this.showComplete(
+            '回放結束',
+            def.name,
+            `朋友最後一輪用了 ${secs.toFixed(1)} 秒、${this.curr.echoes.length} 個回聲。看懂了嗎？`,
+            '換我挑戰',
+            () => this.acceptChallenge(),
+            false,
+          ),
+        900,
+      );
+      return;
+    }
     const rec = this.progress.record(def.id, secs);
+    const vs = this.ghostFor(this.levelIndex) ? this.challenge!.result.ticks / 60 : null;
     const nextDef = LEVELS[this.levelIndex + 1];
     const last = nextDef === undefined;
     const islandDone = last || nextDef.island !== def.island;
     const used = this.curr.echoes.length;
     window.setTimeout(() => {
       const best = rec.improved ? '新紀錄！' : `最佳 ${rec.best.toFixed(1)} 秒`;
-      (document.getElementById('complete-kicker') as HTMLElement).textContent = islandDone ? '島嶼完成' : '通關';
-      (document.getElementById('complete-title') as HTMLElement).textContent = def.name;
-      (document.getElementById('complete-stats') as HTMLElement).textContent = last
+      let stats = last
         ? `你走完了全部 ${LEVELS.length} 關！最後一輪 ${secs.toFixed(1)} 秒（${best}）。更多島嶼正在路上。`
         : `用了 ${used} 個回聲，最後一輪 ${secs.toFixed(1)} 秒（${best}）。`;
-      (document.getElementById('next-btn') as HTMLElement).textContent = last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關';
-      (document.getElementById('complete-screen') as HTMLElement).hidden = false;
-      document.exitPointerLock?.();
+      let kicker = islandDone ? '島嶼完成' : '通關';
+      if (vs !== null) {
+        const d = Math.abs(secs - vs).toFixed(1);
+        kicker = secs < vs ? '挑戰成功' : secs === vs ? '平手' : '差一點';
+        stats = `你 ${secs.toFixed(1)} 秒，朋友 ${vs.toFixed(1)} 秒。${secs < vs ? `快了 ${d} 秒！` : secs === vs ? '分毫不差！' : `慢了 ${d} 秒，再試一次？`}`;
+      }
+      this.showComplete(kicker, def.name, stats, last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關', () => void this.loadLevel(this.levelIndex + 1), true);
     }, 900);
   }
 
   next(): void {
-    if (this.phase === 'complete') void this.loadLevel(this.levelIndex + 1);
+    if (this.phase === 'complete') this.nextAction();
   }
 
   debugState() {
-    return { phase: this.phase, level: this.levelIndex, snapshot: this.curr, backend: this.stage.backend };
+    return {
+      phase: this.phase,
+      level: this.levelIndex,
+      snapshot: this.curr,
+      backend: this.stage.backend,
+      watching: this.driver !== null,
+      challenge: this.challenge ? { level: this.challenge.levelIndex, ticks: this.challenge.result.ticks } : null,
+    };
   }
 }
 
@@ -323,7 +480,7 @@ async function boot(): Promise<void> {
     const audio = new Audio();
     const progress = Progress.load();
     const levels = new LevelSelect(progress);
-    hud.setTech(`${stage.backend} · v0.3`);
+    hud.setTech(`${stage.backend} · v0.4`);
     hud.setTouch(input.isTouch);
     const game = new Game(stage, input, hud, audio, progress, levels);
 
@@ -336,10 +493,35 @@ async function boot(): Promise<void> {
       canvas.requestPointerLock?.()?.catch?.(() => undefined);
     });
     document.getElementById('next-btn')?.addEventListener('click', () => game.next());
+    document.getElementById('share-btn')?.addEventListener('click', () => void game.share());
+    document.getElementById('challenge-accept')?.addEventListener('click', () => game.acceptChallenge());
+    document.getElementById('challenge-watch')?.addEventListener('click', () => game.watchChallenge());
     document.getElementById('levels-btn')?.addEventListener('click', () => game.openLevels());
     document.getElementById('menu-btn')?.addEventListener('click', () => game.openLevels());
     canvas.addEventListener('pointerdown', () => hud.setTouch(input.isTouch));
     if (params.has('autostart')) game.start();
+
+    // Share link: verify the friend's run by replaying it, then offer the challenge.
+    const code = new URLSearchParams(location.hash.slice(1)).get('r');
+    if (code) {
+      try {
+        const log = await decodeReplay(code);
+        await initPhysics();
+        const { def, index } = levelOf(log);
+        const check = new Sim(def);
+        const result = analyseReplay(check, log);
+        check.dispose();
+        if (!result.completed) throw new Error('replay does not reach the goal');
+        game.challenge = { log, result, levelIndex: index };
+        $('title-screen').hidden = true;
+        $('challenge-title').textContent = `挑戰：${def.name}`;
+        $('challenge-text').textContent = `朋友用了 ${(result.ticks / 60).toFixed(1)} 秒、${result.echoes} 個回聲通過第 ${def.id} 關「${def.name}」。你能更快嗎？`;
+        $('challenge-screen').hidden = false;
+      } catch (err) {
+        console.warn('share link rejected', err);
+        hud.banner('這個挑戰連結無效或已損壞', 3000);
+      }
+    }
 
     (window as unknown as { __echo: unknown }).__echo = { game };
     requestAnimationFrame(game.frame);

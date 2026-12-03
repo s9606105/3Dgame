@@ -32,16 +32,25 @@ import type { ActorPose, SimEvent, Snapshot } from '../sim/types';
 import { setCharacter } from '../render/characters';
 import { CharacterSelect } from '../ui/character-select';
 import { Editor } from '../ui/editor';
+import { playFeedback } from './feedback';
 import type { GalleryScreen } from '../ui/gallery-screen';
 import { Hud } from '../ui/hud';
 import { LevelSelect } from '../ui/level-select';
 import { Progress } from '../ui/progress';
-import { starText, targetsFor } from '../sim/stars';
+import { runGoalsText, scoreRun, starText, targetsFor } from '../sim/stars';
+import { ResultCard } from '../ui/result-card';
 import { type Daily, DailyLog, dailyFor, shareText } from './daily';
 
 export const TIER_KEY = 'echo-isles-quality-tier';
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
 
+/**
+ * Screen state. The sim only steps in 'playing'.
+ *   title    → playing (start / pick a level / daily / gallery play)
+ *   playing ⇄ menu     (levels, characters, gallery sheets: see enterMenu / leaveMenu)
+ *   playing  → complete (goal reached or replay ended) → playing (next / retry)
+ *   any      → editor   → back to where it came from (beforeEditor)
+ */
 type Phase = 'title' | 'playing' | 'complete' | 'menu' | 'editor';
 
 /** A friend's verified clear, opened from a share link. */
@@ -79,8 +88,7 @@ export class Game {
   private struggles = 0;
   private levelStartedAt = 0;
   challenge: Challenge | null = null;
-  private nextAction: () => void = () => undefined;
-  private shareAction: () => void = () => undefined;
+  private readonly card = new ResultCard();
   /** Set while playing a player-made level: from the editor (test run) or from a friend's link. */
   private custom: { lv: CustomLevel; source: 'editor' | 'link' } | null = null;
   /** Where to go back to when the editor closes. */
@@ -107,18 +115,12 @@ export class Game {
       if (this.phase === 'menu') this.phase = 'playing';
       this.openEditor();
     };
-    gallery.onClose = () => {
-      if (this.phase === 'title') $('title-screen').hidden = false;
-      if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
-    };
+    gallery.onClose = () => this.leaveMenu();
     characters.onPick = (id) => {
       setCharacter(id);
       this.view.refreshCharacter();
     };
-    characters.onClose = () => {
-      if (this.phase === 'title') $('title-screen').hidden = false;
-      if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
-    };
+    characters.onClose = () => this.leaveMenu();
     editor.onPlay = (lv) => {
       if (this.beforeEditor === 'title') this.start();
       this.phase = 'playing';
@@ -131,10 +133,7 @@ export class Game {
       this.phase = 'playing';
       void this.loadLevel(i);
     };
-    levels.onClose = () => {
-      if (this.phase === 'title') (document.getElementById('title-screen') as HTMLElement).hidden = false;
-      if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
-    };
+    levels.onClose = () => this.leaveMenu();
     this.rig = new CameraRig(stage.camera);
     stage.scene.add(this.fx.group);
     window.addEventListener('resize', () => stage.resize());
@@ -183,7 +182,7 @@ export class Game {
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
       this.hud.setGoals(this.custom || watch ? null : (this.daily ? `每日挑戰 #${this.daily.day}　` : '') + this.goalLine(def.id));
       this.hud.update(this.curr, def.maxEchoes);
-      $('complete-screen').hidden = true;
+      this.card.hide();
       if (this.phase !== 'title') this.phase = 'playing';
       if (this.driver) this.hud.banner(this.watchKind === 'solution' ? '解法回放：看回聲怎麼分工' : '回放中：朋友的通關', 2400);
       else if (this.daily) this.hud.banner(`每日挑戰 #${this.daily.day}：${def.name}`, 2400);
@@ -229,12 +228,35 @@ export class Game {
     return head + done + (streak > 1 ? `，連續 ${streak} 天` : '');
   }
 
-  openGallery(): void {
+  // ------------------------------------------------------------------ menus
+  //
+  // Phase rules for every menu sheet (levels, characters, gallery):
+  //   title   → menu stays 'title' with the title card hidden; closing shows the card again.
+  //   playing → 'menu' (the sim pauses); closing resumes 'playing', or 'complete' if it was won.
+  //   editor  → menus are not reachable.
+
+  /** True while any menu sheet covers the game; game commands are ignored then. */
+  private get menuOpen(): boolean {
+    return this.levels.isOpen || this.characters.isOpen || this.gallery.isOpen;
+  }
+
+  private enterMenu(open: () => void): void {
     if (this.phase === 'editor') return;
+    // Close a sheet that is already up first: its onClose may resume play, which we then pause.
+    for (const m of [this.levels, this.characters, this.gallery]) if (m.isOpen) m.close();
     if (this.phase === 'playing') this.phase = 'menu';
-    this.levels.close();
     $('title-screen').hidden = true;
-    this.gallery.open();
+    open();
+  }
+
+  private leaveMenu(): void {
+    if (this.menuOpen) return; // switching straight to another sheet
+    if (this.phase === 'title') $('title-screen').hidden = false;
+    if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
+  }
+
+  openGallery(): void {
+    this.enterMenu(() => this.gallery.open());
   }
 
   private async playFromGallery(code: string): Promise<void> {
@@ -242,7 +264,7 @@ export class Game {
       const lv = await decodeLevel(code);
       if (this.phase === 'title') this.start();
       this.phase = 'playing';
-      $('complete-screen').hidden = true;
+      this.card.hide();
       await this.playCustom(lv, 'link');
     } catch (err) {
       console.warn('gallery level rejected', err);
@@ -252,16 +274,11 @@ export class Game {
   }
 
   openCharacters(): void {
-    if (this.phase === 'editor') return;
-    if (this.phase === 'playing') this.phase = 'menu';
-    $('title-screen').hidden = true;
-    this.characters.open();
+    this.enterMenu(() => this.characters.open());
   }
 
   openLevels(): void {
-    if (this.phase === 'playing') this.phase = 'menu';
-    (document.getElementById('title-screen') as HTMLElement).hidden = true;
-    this.levels.open(this.levelIndex);
+    this.enterMenu(() => this.levels.open(this.levelIndex));
   }
 
   start(): void {
@@ -386,7 +403,7 @@ export class Game {
         else this.openLevels();
         continue;
       }
-      if (this.levels.isOpen || this.characters.isOpen || this.gallery.isOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
+      if (this.menuOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
       if (this.phase === 'title') {
         this.start();
         continue;
@@ -422,92 +439,17 @@ export class Game {
 
   private handleEvents(events: SimEvent[]): void {
     for (const e of events) {
-      const at = e.at;
-      switch (e.type) {
-        case 'jump':
-          this.audio.play('jump');
-          break;
-        case 'bounce':
-          this.audio.play('bounce');
-          if (at) {
-            this.view.bouncePad(at.x, at.z);
-            this.fx.burst(0x5df2a0, at.x, at.y + 0.3, at.z, 22, 4, 0.7);
-          }
-          break;
-        case 'land':
-          this.audio.play('land');
-          if (at) this.fx.burst(0xfff1d6, at.x, at.y + 0.05, at.z, 8, 2.2, 0.4, 0.8);
-          break;
-        case 'recordStart':
-          this.audio.play('recordStart');
-          this.hud.banner('● 錄製開始：8 秒');
-          break;
-        case 'recordEnd':
-          this.audio.play('recordEnd');
-          this.hud.banner('回聲誕生了');
-          break;
-        case 'recordCancel':
-          this.hud.banner('錄製取消');
-          break;
-        case 'rewind':
-          this.struggles++;
-          this.audio.play('rewind');
-          this.hud.flash();
-          this.prev = this.curr = this.sim.snapshot();
-          this.rig.kick(0.12);
-          for (const ec of this.curr.echoes) this.fx.burst(PALETTE.echo, ec.x, ec.y + 0.8, ec.z, 18, 3);
-          break;
-        case 'echoFull':
-          this.audio.play('deny');
-          this.hud.banner('這一關最多 ' + this.sim.level.maxEchoes + ' 個回聲，按 X 刪除');
-          break;
-        case 'echoDelete':
-          this.hud.banner('已刪除上一個回聲');
-          break;
-        case 'platePress':
-          this.audio.play('plateOn');
-          if (at) this.fx.burst(PALETTE.links[this.sim.level.plates[e.index ?? 0]!.link % 4]!, at.x, at.y + 0.15, at.z, 12, 2.5, 0.6);
-          break;
-        case 'plateRelease':
-          this.audio.play('plateOff');
-          break;
-        case 'fanOn':
-          this.audio.play('fanOn');
-          if (at) this.fx.burst(PALETTE.links[this.sim.level.fans[e.index ?? 0]!.link % 4]!, at.x, at.y + 0.3, at.z, 16, 4, 0.8);
-          break;
-        case 'teleport':
-          this.audio.play('teleport');
-          if (at) this.fx.burst(PALETTE.links[this.sim.level.portals[e.index ?? 0]!.link % 4]!, at.x, at.y + 0.6, at.z, 24, 4, 0.8);
-          this.rig.kick(0.08);
-          break;
-        case 'crumble':
-          this.audio.play('crumble');
-          if (at) this.fx.burst(0xd9b98a, at.x, at.y + 0.3, at.z, 10, 1.6, 0.6);
-          break;
-        case 'fanOff':
-          this.audio.play('fanOff');
-          break;
-        case 'doorOpen':
-        case 'doorClose':
-          this.audio.play('door');
-          break;
-        case 'fall':
-          this.hud.banner('掉下去了，回到起點');
-          break;
-        case 'grab':
-          this.audio.play('plateOn');
-          if (at) this.fx.burst(0xc98f4f, at.x, at.y, at.z, 8, 1.6, 0.4);
-          break;
-        case 'drop':
-          this.audio.play('land');
-          break;
-        case 'grabDeny':
-          this.audio.play('deny');
-          this.hud.banner(this.curr.player.held !== undefined && this.curr.player.held >= 0 ? '前面放不下' : '附近沒有箱子');
-          break;
-        case 'complete':
-          this.onComplete();
-          break;
+      if (e.type === 'rewind') {
+        this.struggles++;
+        this.prev = this.curr = this.sim.snapshot();
+        this.audio.play('rewind');
+        this.hud.flash();
+        this.rig.kick(0.12);
+        for (const ec of this.curr.echoes) this.fx.burst(PALETTE.echo, ec.x, ec.y + 0.8, ec.z, 18, 3);
+      } else if (e.type === 'complete') {
+        this.onComplete();
+      } else {
+        playFeedback(e, { audio: this.audio, hud: this.hud, fx: this.fx, view: this.view, rig: this.rig, level: this.sim.level, held: this.curr.player.held ?? -1 });
       }
     }
   }
@@ -573,24 +515,11 @@ export class Game {
   /** Replay ran out of input without reaching the goal (should not happen for verified links). */
   private onReplayEnd(): void {
     this.phase = 'complete';
-    this.showComplete('回放', this.sim.level.name, '回放結束。', '換我挑戰', () => this.acceptChallenge(), false);
+    this.card.show({ kicker: '回放', title: this.sim.level.name, stats: '回放結束。', nextLabel: '換我挑戰', next: () => this.acceptChallenge() });
   }
 
-  private showComplete(kicker: string, title: string, stats: string, nextLabel: string, next: () => void, share: boolean): void {
-    $('complete-kicker').textContent = kicker;
-    $('complete-title').textContent = title;
-    $('complete-stats').textContent = stats;
-    $('next-btn').textContent = nextLabel;
-    $('share-btn').hidden = !share;
-    $('complete-stars').hidden = true;
-    $('complete-goals').hidden = true;
-    $('share-btn').textContent = '分享挑戰連結';
-    $('share-url').hidden = true;
-    this.nextAction = next;
-    this.shareAction = () => void this.share();
-    $('complete-screen').hidden = false;
-    document.exitPointerLock?.();
-  }
+  /** The usual share button: this run as a challenge link. */
+  private readonly shareRun = { label: '分享挑戰連結', action: () => void this.share() };
 
   /** A verified friend's clear from a share link: show the challenge card. */
   offerChallenge(log: InputLog, result: ReplayResult, levelIndex: number): void {
@@ -663,7 +592,14 @@ export class Game {
     }
     if (this.driver && this.watchKind === 'solution') {
       window.setTimeout(
-        () => this.showComplete('解法', def.name, `這是一種解法：${this.curr.echoes.length} 個回聲、最後一輪 ${secs.toFixed(1)} 秒。換你試試看？`, '換我試試', () => void this.loadLevel(this.levelIndex), false),
+        () =>
+          this.card.show({
+            kicker: '解法',
+            title: def.name,
+            stats: `這是一種解法：${this.curr.echoes.length} 個回聲、最後一輪 ${secs.toFixed(1)} 秒。換你試試看？`,
+            nextLabel: '換我試試',
+            next: () => void this.loadLevel(this.levelIndex),
+          }),
         900,
       );
       return;
@@ -671,14 +607,13 @@ export class Game {
     if (this.driver) {
       window.setTimeout(
         () =>
-          this.showComplete(
-            '回放結束',
-            def.name,
-            `朋友最後一輪用了 ${secs.toFixed(1)} 秒、${this.curr.echoes.length} 個回聲。看懂了嗎？`,
-            '換我挑戰',
-            () => this.acceptChallenge(),
-            false,
-          ),
+          this.card.show({
+            kicker: '回放結束',
+            title: def.name,
+            stats: `朋友最後一輪用了 ${secs.toFixed(1)} 秒、${this.curr.echoes.length} 個回聲。看懂了嗎？`,
+            nextLabel: '換我挑戰',
+            next: () => this.acceptChallenge(),
+          }),
         900,
       );
       return;
@@ -691,10 +626,8 @@ export class Game {
     const rec = this.progress.record(def.id, secs, this.curr.echoes.length);
     const after = this.progress.stars(def.id);
     const t = targetsFor(def.id);
-    const run = {
-      echo: t !== null && this.curr.echoes.length <= t.echoes,
-      time: t !== null && Math.round(secs * 10) / 10 <= t.seconds,
-    };
+    // This run's stars, so a slow retry does not look like it earned the star from last time.
+    const run = scoreRun(t, this.curr.echoes.length, secs);
     const vs = this.ghostFor(this.levelIndex) ? this.challenge!.result.ticks / 60 : null;
     const nextDef = LEVELS[this.levelIndex + 1];
     const last = nextDef === undefined;
@@ -711,20 +644,24 @@ export class Game {
         kicker = secs < vs ? '挑戰成功' : secs === vs ? '平手' : '差一點';
         stats = `你 ${secs.toFixed(1)} 秒，朋友 ${vs.toFixed(1)} 秒。${secs < vs ? `快了 ${d} 秒！` : secs === vs ? '分毫不差！' : `慢了 ${d} 秒，再試一次？`}`;
       }
-      this.showComplete(kicker, def.name, stats, last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關', () => void this.loadLevel(this.levelIndex + 1), true);
-      if (t) {
-        // This run's stars, so a slow retry does not look like it earned the star from last time.
-        const got = 1 + (run.echo ? 1 : 0) + (run.time ? 1 : 0);
-        const el = $('complete-stars');
-        el.replaceChildren(document.createTextNode('★'.repeat(got)), Object.assign(document.createElement('span'), { className: 'miss', textContent: '★'.repeat(3 - got) }));
-        el.hidden = false;
-        const gained = after.count - before.count;
-        $('complete-goals').textContent =
-          `${run.echo ? '✓' : '✗'} 最多 ${t.echoes} 個回聲（你用了 ${used} 個）　${run.time ? '✓' : '✗'} ${t.seconds} 秒內` +
-          (gained > 0 ? `　·　這關新拿到 ${gained} 顆星，目前 ${starText(after.count)}` : `　·　這關最佳 ${starText(after.count)}`);
-        $('complete-goals').hidden = false;
-        this.hud.setGoals(this.goalLine(def.id));
-      }
+      const gained = after.count - before.count;
+      this.card.show({
+        kicker,
+        title: def.name,
+        stats,
+        nextLabel: last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關',
+        next: () => void this.loadLevel(this.levelIndex + 1),
+        share: this.shareRun,
+        ...(t
+          ? {
+              stars: run.count,
+              goals:
+                runGoalsText(t, run, used) +
+                (gained > 0 ? `　·　這關新拿到 ${gained} 顆星，目前 ${starText(after.count)}` : `　·　這關最佳 ${starText(after.count)}`),
+            }
+          : {}),
+      });
+      this.hud.setGoals(this.goalLine(def.id));
     }, 900);
   }
 
@@ -736,24 +673,24 @@ export class Game {
     const def = this.sim.level;
     const used = this.curr.echoes.length;
     const t = targetsFor(def.id);
-    const stars = 1 + (t && used <= t.echoes ? 1 : 0) + (t && Math.round(secs * 10) / 10 <= t.seconds ? 1 : 0);
-    const result = { secs, echoes: used, stars };
+    const run = scoreRun(t, used, secs);
+    const result = { secs, echoes: used, stars: run.count };
     const improved = this.dailyLog.record(d.day, result);
     const best = this.dailyLog.get(d.day)!;
     const streak = this.dailyLog.streak(d.day);
     window.setTimeout(() => {
       const stats = `${used} 個回聲、${secs.toFixed(1)} 秒。${improved ? '' : `今天最佳 ${starText(best.stars)} ${best.secs.toFixed(1)} 秒。`}${streak > 1 ? `連續 ${streak} 天！` : '明天會換一關。'}`;
-      this.showComplete(`每日挑戰 #${d.day}`, def.name, stats, '再挑戰一次', () => this.playDaily(), true);
-      const el = $('complete-stars');
-      el.replaceChildren(document.createTextNode('★'.repeat(stars)), Object.assign(document.createElement('span'), { className: 'miss', textContent: '★'.repeat(3 - stars) }));
-      el.hidden = false;
-      if (t) {
-        $('complete-goals').textContent = `${t && used <= t.echoes ? '✓' : '✗'} 最多 ${t.echoes} 個回聲　${Math.round(secs * 10) / 10 <= t.seconds ? '✓' : '✗'} ${t.seconds} 秒內`;
-        $('complete-goals').hidden = false;
-      }
-      $('share-btn').textContent = '分享成績';
       const text = shareText(d, def.id, best, streak);
-      this.shareAction = () => void this.share(text);
+      this.card.show({
+        kicker: `每日挑戰 #${d.day}`,
+        title: def.name,
+        stats,
+        nextLabel: '再挑戰一次',
+        next: () => this.playDaily(),
+        share: { label: '分享成績', action: () => void this.share(text) },
+        stars: run.count,
+        ...(t ? { goals: runGoalsText(t, run, used) } : {}),
+      });
     }, 900);
   }
 
@@ -763,16 +700,29 @@ export class Game {
     window.setTimeout(() => {
       if (source === 'editor') {
         this.editor.markCleared(lv);
-        this.showComplete('試玩通關', lv.name, `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。這一關確定過得了，現在可以分享了！`, '回編輯器', () => this.openEditor(), true);
-        $('share-btn').textContent = '分享這一關';
-        this.shareAction = () => {
-          this.openEditor();
-          void this.editor.share();
-        };
+        this.card.show({
+          kicker: '試玩通關',
+          title: lv.name,
+          stats: `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。這一關確定過得了，現在可以分享了！`,
+          nextLabel: '回編輯器',
+          next: () => this.openEditor(),
+          share: {
+            label: '分享這一關',
+            action: () => {
+              this.openEditor();
+              void this.editor.share();
+            },
+          },
+        });
       } else {
-        this.showComplete('自訂關卡通關', lv.name, `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。`, '再玩一次', () => void this.playCustom(lv, 'link'), true);
-        $('share-btn').textContent = '改編這一關';
-        this.shareAction = () => this.remixCustom();
+        this.card.show({
+          kicker: '自訂關卡通關',
+          title: lv.name,
+          stats: `用了 ${used} 個回聲、${secs.toFixed(1)} 秒。`,
+          nextLabel: '再玩一次',
+          next: () => void this.playCustom(lv, 'link'),
+          share: { label: '改編這一關', action: () => this.remixCustom() },
+        });
       }
     }, 900);
   }
@@ -796,11 +746,11 @@ export class Game {
   }
 
   shareClicked(): void {
-    this.shareAction();
+    this.card.share();
   }
 
   next(): void {
-    if (this.phase === 'complete') this.nextAction();
+    if (this.phase === 'complete') this.card.next();
   }
 
   debugState() {

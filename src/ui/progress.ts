@@ -8,6 +8,10 @@
  */
 
 import { LEVELS } from '../sim/levels';
+import { fromBase64Url, toBase64Url } from '../sim/replay';
+
+const CODE_VERSION = 1;
+const MAX_DECISECONDS = 36000; // 1 hour; anything slower is clamped
 
 const KEY = 'echo-isles:progress:v1';
 
@@ -44,6 +48,81 @@ export class Progress {
       // Not persisted; still kept for this session.
     }
     return { improved, best: this.data.best[id]! };
+  }
+
+  /** Merges imported times (keeps the faster of each). @return number of levels that changed. */
+  merge(best: Record<string, number>): number {
+    let n = 0;
+    for (const [id, t] of Object.entries(best)) {
+      const prev = this.data.best[id];
+      if (prev === undefined || t < prev) {
+        this.data.best[id] = t;
+        n++;
+      }
+    }
+    if (n) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(this.data));
+      } catch {
+        // Session only.
+      }
+    }
+    return n;
+  }
+
+  /**
+   * Packs progress into a short URL-safe code: version, level count, then one varint per level
+   * (best time in tenths of a second + 1; 0 = not cleared), in LEVELS order.
+   * Why order is safe: LEVELS is append-only (new islands go at the end), so old codes stay valid.
+   * @return {string}
+   * Time: O(levels)
+   */
+  exportCode(): string {
+    const out: number[] = [CODE_VERSION, LEVELS.length];
+    for (const l of LEVELS) {
+      const b = this.data.best[l.id];
+      let v = b === undefined ? 0 : Math.min(MAX_DECISECONDS, Math.max(1, Math.round(b * 10))) + 1;
+      while (v >= 0x80) {
+        out.push((v & 0x7f) | 0x80);
+        v >>>= 7;
+      }
+      out.push(v);
+    }
+    return toBase64Url(Uint8Array.from(out));
+  }
+
+  /**
+   * Inverse of exportCode. Untrusted input: bounded length, versioned, every value range-checked.
+   * Codes from an older build (fewer levels) still import the levels they cover.
+   * @param {string} code
+   * @return {Record<string, number>} level id → seconds
+   */
+  static decode(code: string): Record<string, number> {
+    if (code.length > 2000) throw new Error('progress: too long');
+    const b = fromBase64Url(code);
+    if (b[0] !== CODE_VERSION) throw new Error('progress: version');
+    const count = b[1] ?? 0;
+    const best: Record<string, number> = {};
+    let i = 2;
+    for (let k = 0; k < count; k++) {
+      let v = 0;
+      let shift = 0;
+      for (;;) {
+        if (i >= b.length || shift > 21) throw new Error('progress: truncated');
+        const byte = b[i++]!;
+        v |= (byte & 0x7f) << shift;
+        if (!(byte & 0x80)) break;
+        shift += 7;
+      }
+      if (v > MAX_DECISECONDS + 1) throw new Error('progress: bad time');
+      const id = LEVELS[k]?.id;
+      if (id && v > 0) best[id] = (v - 1) / 10;
+    }
+    return best;
+  }
+
+  get clearedCount(): number {
+    return LEVELS.filter((l) => this.cleared(l.id)).length;
   }
 
   best(id: string): number | undefined {

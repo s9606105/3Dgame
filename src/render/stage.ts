@@ -37,13 +37,19 @@ export class Stage {
   readonly level = new THREE.Group();
   readonly sun: THREE.DirectionalLight;
   private readonly pipeline: THREE.RenderPipeline;
+  /** Plain scene colour (no bloom), kept so a downgrade can drop bloom at runtime. */
+  private readonly plainOutput: THREE.Node;
+  /** 0 = full (bloom + shadows), 1 = no bloom, 2 = no shadows and DPR 1, 3 = DPR 0.75. */
+  tier: number;
   readonly backend: 'WebGPU' | 'WebGL2';
 
   private constructor(
     readonly canvas: HTMLCanvasElement,
     renderer: THREE.WebGPURenderer,
     readonly quality: 'high' | 'low',
+    tier: number,
   ) {
+    this.tier = tier;
     this.renderer = renderer;
     const isWebGPU = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
     this.backend = isWebGPU ? 'WebGPU' : 'WebGL2';
@@ -82,10 +88,44 @@ export class Stage {
       const colorTex = scenePass.getTextureNode('output');
       const emissiveTex = scenePass.getTextureNode('emissive');
       const glow = bloom(emissiveTex, 1.1, 0.45, 0);
-      this.pipeline.outputNode = colorTex.add(glow);
+      this.plainOutput = colorTex;
+      this.pipeline.outputNode = tier === 0 ? colorTex.add(glow) : colorTex;
     } else {
+      this.plainOutput = scenePass;
       this.pipeline.outputNode = scenePass;
     }
+    if (tier >= 2) this.setShadows(false);
+  }
+
+  /**
+   * Steps quality down one tier (called when the frame rate stays low).
+   * @return {boolean} false when already at the lowest tier.
+   */
+  downgrade(): boolean {
+    if (this.tier >= 3) return false;
+    this.tier++;
+    if (this.tier === 1) {
+      this.pipeline.outputNode = this.plainOutput;
+      this.pipeline.needsUpdate = true;
+    } else if (this.tier === 2) {
+      this.setShadows(false);
+      this.renderer.setPixelRatio(1);
+    } else {
+      this.renderer.setPixelRatio(0.75);
+    }
+    this.resize();
+    return true;
+  }
+
+  private setShadows(on: boolean): void {
+    this.renderer.shadowMap.enabled = on;
+    this.sun.castShadow = on;
+    // Materials compiled with shadow sampling must rebuild without it.
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!m) return;
+      for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
+    });
   }
 
   /**
@@ -93,18 +133,20 @@ export class Stage {
    * @param {HTMLCanvasElement} canvas
    * @return {Promise<Stage>}
    */
-  static async create(canvas: HTMLCanvasElement): Promise<Stage> {
+  static async create(canvas: HTMLCanvasElement, savedTier = 0): Promise<Stage> {
     const params = new URLSearchParams(location.search);
     const forceWebGL = params.has('webgl');
     const quality = params.get('quality') === 'low' ? 'low' : 'high';
+    // `?quality=` overrides the tier this device settled on last time.
+    const tier = params.has('quality') ? (quality === 'low' ? 2 : 0) : Math.max(0, Math.min(3, savedTier));
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
-    renderer.setPixelRatio(quality === 'low' ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(quality === 'low' || tier >= 2 ? (tier >= 3 ? 0.75 : 1) : Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = quality === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     await renderer.init();
-    const stage = new Stage(canvas, renderer, quality);
+    const stage = new Stage(canvas, renderer, quality, tier);
     stage.resize();
     return stage;
   }

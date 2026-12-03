@@ -34,6 +34,17 @@ export class Hud {
     this.root.hidden = false;
   }
 
+  private solutionShown = false;
+  private readonly solutionBtn = document.getElementById('solution-btn') as HTMLElement | null;
+
+  /** Shows the 看解法 button; touches the DOM only on change. */
+  setSolution(on: boolean): void {
+    if (on === this.solutionShown || !this.solutionBtn) return;
+    this.solutionShown = on;
+    this.solutionBtn.hidden = !on;
+    if (on) this.banner('卡住了嗎？右上角可以看解法', 2600);
+  }
+
   hide(): void {
     this.root.hidden = true;
   }

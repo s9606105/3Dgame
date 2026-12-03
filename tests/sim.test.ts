@@ -518,5 +518,5 @@ describe('Robustness', () => {
       }
       sim.dispose();
     }
-  });
+  }, 30000); // 50 levels × 6000 ticks: allow for slow CI runners
 });

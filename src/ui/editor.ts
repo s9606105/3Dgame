@@ -53,6 +53,8 @@ const TOOLS: ToolDef[] = [
 
 const LINK_CSS = ['#ffc94a', '#ff6fae', '#8f7dff', '#5df2a0'];
 const LINK_NAMES = ['黃', '粉', '紫', '綠'];
+/** Same shapes as the 3D emblems, so colour-blind makers can match groups. */
+const LINK_SHAPES = ['○', '△', '□', '◇'];
 const TILE_CSS: Record<number, string> = {
   [Tile.Floor]: '#8fd17a',
   [Tile.Step]: '#c9b28a',
@@ -259,7 +261,8 @@ export class Editor {
       b.type = 'button';
       b.className = 'ed-color';
       b.style.background = css;
-      b.setAttribute('aria-label', `${LINK_NAMES[i]}色`);
+      b.textContent = LINK_SHAPES[i]!;
+      b.setAttribute('aria-label', `${LINK_NAMES[i]}色（${LINK_SHAPES[i]}）`);
       b.addEventListener('click', () => {
         this.color = i;
         this.refreshTools();
@@ -450,6 +453,25 @@ export class Editor {
     for (const o of this.lv.objs) this.drawObj(o);
   }
 
+  /** Colour-group shape on a linked object, matching the in-game emblem. */
+  private drawShape(o: CustomObj, color: string): void {
+    const g = this.ctx;
+    const s = this.px;
+    const cx = o.x * s + s / 2;
+    const cy = o.z * s + s / 2;
+    const r = s * 0.14;
+    g.fillStyle = color;
+    g.beginPath();
+    const k = o.c % 4;
+    if (k === 0) g.arc(cx, cy, r, 0, Math.PI * 2);
+    else {
+      const pts = k === 1 ? [[0, -1.15], [1, 0.6], [-1, 0.6]] : k === 2 ? [[-0.85, -0.85], [0.85, -0.85], [0.85, 0.85], [-0.85, 0.85]] : [[0, -1.2], [0.75, 0], [0, 1.2], [-0.75, 0]];
+      pts.forEach(([x, y], i) => (i ? g.lineTo(cx + x! * r, cy + y! * r) : g.moveTo(cx + x! * r, cy + y! * r)));
+      g.closePath();
+    }
+    g.fill();
+  }
+
   private drawObj(o: CustomObj): void {
     const g = this.ctx;
     const s = this.px;
@@ -533,5 +555,7 @@ export class Editor {
         g.fill();
         break;
     }
+    if (LINKED.has(o.k) && o.k !== 'door' && o.k !== 'idoor') this.drawShape(o, o.k === 'switch' || o.k === 'fan' || o.k === 'portal' ? '#ffffff' : '#2a2440');
+    if (o.k === 'door' || o.k === 'idoor') this.drawShape(o, '#2a2440');
   }
 }

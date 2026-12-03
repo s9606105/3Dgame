@@ -1,0 +1,95 @@
+import { type RawLevel, v, ground, PAD, corridor } from './kit';
+
+export const ISLAND_5: RawLevel[] = [
+  {
+    id: '5-1',
+    name: '反向門',
+    hint: '畫叉的門是反的：壓力板被踩住時它關上，放開才打開。兩道門，要在對的時候放開。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -26),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -22), ground(-5, 5, -30, -22)],
+    plates: [{ pos: v(-3, 0, 2), half: PAD, link: 0 }],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 0 },
+      { center: v(0, 1.3, -15), size: v(3, 2.6, 0.4), plates: [0], link: 0, invert: true },
+    ],
+  },
+  {
+    id: '5-2',
+    name: '開關',
+    hint: '圓形的是開關：踩一下打開，再踩一下關上，不用一直站著。可是你只能在門的這一邊按它。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -26),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -22), ground(-5, 5, -30, -22)],
+    plates: [{ pos: v(-3, 0, 2), half: PAD, link: 1, toggle: true }],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 1 },
+      { center: v(0, 1.3, -15), size: v(3, 2.6, 0.4), plates: [0], link: 1, invert: true },
+    ],
+  },
+  {
+    id: '5-3',
+    name: '開關浮橋',
+    hint: '開關讓浮橋一直來回，你自己就能搭。可是對岸的門，要有人一直踩著壓力板。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -22),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 6), ground(-5, 5, -25, -16)],
+    plates: [
+      { pos: v(3.2, 0, 1), half: PAD, link: 2, toggle: true },
+      { pos: v(-3.2, 0, 1), half: PAD, link: 0 },
+    ],
+    doors: [{ center: v(0, 1.3, -19), size: v(10, 2.6, 0.4), plates: [1], link: 0 }],
+    platforms: [
+      { from: v(0, -0.25, -7.6), to: v(0, -0.25, -14.4), size: v(3, 0.5, 3), speed: 2.4, plates: [0], link: 2 },
+    ],
+  },
+  {
+    id: '5-4',
+    name: '三道門',
+    hint: '開、關、開。三道門跟著同一塊壓力板，回聲要踩、放開、再踩，節奏抓對你才過得去。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -28),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -24), ground(-5, 5, -32, -24)],
+    plates: [{ pos: v(-3, 0, 2), half: PAD, link: 3 }],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 3 },
+      { center: v(0, 1.3, -15), size: v(3, 2.6, 0.4), plates: [0], link: 3, invert: true },
+      { center: v(0, 1.3, -21), size: v(3, 2.6, 0.4), plates: [0], link: 3 },
+    ],
+  },
+  {
+    id: '5-5',
+    name: '雙重節拍',
+    hint: '兩塊壓力板，各管一正一反兩道門。兩個回聲，各自踩住再在對的時候放開。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -31),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), corridor(-6, -27), ground(-5, 5, -35, -27)],
+    plates: [
+      { pos: v(-3, 0, 2), half: PAD, link: 0 },
+      { pos: v(3, 0, 2), half: PAD, link: 1 },
+    ],
+    doors: [
+      { center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 0 },
+      { center: v(0, 1.3, -14), size: v(3, 2.6, 0.4), plates: [0], link: 0, invert: true },
+      { center: v(0, 1.3, -19), size: v(3, 2.6, 0.4), plates: [1], link: 1 },
+      { center: v(0, 1.3, -24), size: v(3, 2.6, 0.4), plates: [1], link: 1, invert: true },
+    ],
+  },
+];
+
+/** A row of n crumbling tiles starting at the edge `from`, stepping along -z (or -x). */

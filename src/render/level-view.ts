@@ -14,6 +14,32 @@ import type { ActorPose, Snapshot } from '../sim/types';
 import { type Actor, makeActor } from './actors';
 import { PALETTE, type Stage } from './stage';
 
+/**
+ * A shape per colour group (○ △ □ ◇), so links read without relying on hue alone
+ * (yellow/pink/purple/green are hard to tell apart with common colour-vision deficiencies).
+ * Lies in the XY plane; rotate for flat use.
+ */
+export function linkEmblem(link: number, size: number, color: number): THREE.Mesh {
+  const k = link % 4;
+  const geo =
+    k === 0
+      ? new THREE.CircleGeometry(size, 28)
+      : k === 1
+        ? new THREE.CircleGeometry(size * 1.1, 3, Math.PI / 2)
+        : k === 2
+          ? new THREE.CircleGeometry(size * 1.05, 4, Math.PI / 4)
+          : new THREE.CircleGeometry(size * 1.15, 4, Math.PI / 2);
+  if (k === 3) geo.scale(0.7, 1, 1); // narrow diamond, clearly not the square
+  const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: color === 0xffffff ? 1.2 : 0, side: THREE.DoubleSide, roughness: 0.6 });
+  return new THREE.Mesh(geo, mat);
+}
+
+const flat = (m: THREE.Mesh, y: number): THREE.Mesh => {
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = y;
+  return m;
+};
+
 /** mulberry32: tiny deterministic PRNG for decoration placement. */
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -86,11 +112,8 @@ export class LevelView {
         : new THREE.Mesh(new RoundedBoxGeometry(p.half.x * 2 - 0.1, 0.12, p.half.z * 2 - 0.1, 2, 0.04), mat);
       pad.position.set(p.pos.x, p.pos.y + 0.08, p.pos.z);
       pad.receiveShadow = true;
-      if (p.toggle) {
-        const pip = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.28, r * 0.28, 0.05, 20), std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1.2 }));
-        pip.position.y = 0.07;
-        pad.add(pip);
-      }
+      // Switches are round with a white emblem; hold/timer plates are square with a dark one.
+      pad.add(flat(linkEmblem(p.link, r * 0.32, p.toggle ? 0xffffff : 0x2a2440), 0.065));
       root.add(base, pad);
       // Timer plates carry a ring of light that drains while the countdown runs.
       let clock: THREE.Mesh | null = null;
@@ -138,6 +161,17 @@ export class LevelView {
       );
       band.position.y = 0.35;
       mesh.add(band);
+      // Colour-group emblem on both faces (doors may span x or z).
+      const across = d.size.x >= d.size.z;
+      for (const side of [1, -1]) {
+        const em = linkEmblem(d.link, 0.26, 0xffffff);
+        if (across) em.position.set(0, -0.3, side * (d.size.z / 2 + 0.03));
+        else {
+          em.rotation.y = Math.PI / 2;
+          em.position.set(side * (d.size.x / 2 + 0.03), -0.3, 0);
+        }
+        mesh.add(em);
+      }
       if (d.invert) {
         // Reversed doors carry a cross: "closes when the plate is pressed".
         band.rotation.z = 0.5;
@@ -307,7 +341,9 @@ export class LevelView {
       const arch = new THREE.Mesh(new THREE.TorusGeometry(r + 0.1, 0.09, 10, 40, Math.PI), mat);
       arch.position.y = 0.05;
       arch.castShadow = true;
-      g.add(rim, disc, swirl, arch);
+      const em = linkEmblem(pt.link, 0.18, 0xffffff);
+      em.position.y = r + 0.45;
+      g.add(rim, disc, swirl, arch, em);
       root.add(g);
       swirls.push(swirl);
     }
@@ -328,6 +364,7 @@ export class LevelView {
     const well = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.06, 32), std(0x2c2840, { roughness: 1 }));
     well.position.y = 0.07;
     const hub = std(tint, { emissive: tint, emissiveIntensity: 0.3, metalness: 0.3, roughness: 0.4 });
+    if (f.plates.length) g.add(flat(linkEmblem(f.link, 0.14, 0xffffff), 0.22));
     const rotor = new THREE.Group();
     rotor.position.y = 0.12;
     rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.22, r * 0.22, 0.08, 16), hub));

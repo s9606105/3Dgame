@@ -42,11 +42,17 @@
 
       <nav id="hud-bar">
         <button id="solution-btn" type="button" hidden aria-label="看這一關的解法">看解法</button>
-        <button id="daily-hud-btn" type="button" aria-label="每日挑戰">每日</button>
-        <button id="gallery-hud-btn" type="button" aria-label="玩家關卡庫">關卡庫</button>
-        <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
-        <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
-        <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+        <button id="hud-more" type="button" aria-expanded="false" aria-controls="hud-menu">☰ 選單</button>
+        <div id="hud-menu">
+          <button id="daily-hud-btn" type="button" aria-label="每日挑戰">每日</button>
+          <button id="gallery-hud-btn" type="button" aria-label="玩家關卡庫">關卡庫</button>
+          <button id="board-hud-btn" type="button" aria-label="排行榜">排行榜</button>
+          <button id="relay-hud-btn" type="button" aria-label="把回聲傳給朋友接力">接力</button>
+          <button id="music-hud-btn" type="button" aria-pressed="true">音樂：開</button>
+          <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
+          <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
+          <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+        </div>
       </nav>
       <div id="banner" role="status" aria-live="polite"></div>
       <div id="tech"></div>
@@ -62,6 +68,7 @@
           <button id="daily-btn" type="button" class="secondary">每日挑戰</button>
           <button id="levels-btn" type="button" class="secondary">選擇關卡</button>
           <button id="gallery-btn" type="button" class="secondary">玩家關卡庫</button>
+          <button id="board-btn" type="button" class="secondary">排行榜</button>
           <button id="character-btn" type="button" class="secondary">選擇角色</button>
           <button id="editor-btn" type="button" class="secondary">關卡編輯器</button>
         </div>
@@ -85,8 +92,21 @@
         <div class="actions">
           <button id="next-btn" type="button">下一關</button>
           <button id="share-btn" type="button" class="secondary">分享挑戰連結</button>
+          <button id="submit-btn" type="button" class="secondary" hidden>上榜</button>
         </div>
         <input id="share-url" type="text" readonly hidden aria-label="分享連結" />
+      </div>
+    </section>
+
+    <section id="relay-screen" class="screen" hidden>
+      <div class="card">
+        <p class="kicker">RELAY</p>
+        <h2 id="relay-title">接力</h2>
+        <p class="lead" id="relay-text"></p>
+        <div class="actions">
+          <button id="relay-accept" type="button">接棒</button>
+        </div>
+        <p class="note">朋友的回聲會一直在場上。你可以再錄自己的回聲，或按 X 刪掉最後一個。過關後也能再按「接力」傳給下一個人。</p>
       </div>
     </section>
 
@@ -130,6 +150,21 @@
           <button id="gallery-make" type="button">我也來做一關</button>
           <a id="gallery-all" class="button-link secondary" target="_blank" rel="noopener">在 GitHub 看全部</a>
           <button id="gallery-close" type="button" class="secondary">關閉</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="board-screen" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">LEADERBOARD</p>
+        <h2 class="small">排行榜</h2>
+        <p class="note">每筆成績都由機器人重跑重播驗證過，改不了假。過關後按「上榜」投稿。</p>
+        <label class="board-pick">關卡 <select id="board-level"></select></label>
+        <p class="note" id="board-status"></p>
+        <div id="board-list"></div>
+        <div class="actions">
+          <a id="board-all" class="button-link secondary" target="_blank" rel="noopener">在 GitHub 看投稿</a>
+          <button id="board-close" type="button" class="secondary">關閉</button>
         </div>
       </div>
     </section>

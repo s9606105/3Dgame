@@ -61,3 +61,29 @@ export function starsFor(id: string, bestSecs: number | undefined, bestEchoes: n
 }
 
 export const starText = (n: number, of = 3): string => '★'.repeat(n) + '☆'.repeat(of - n);
+
+export interface RunScore {
+  echo: boolean;
+  time: boolean;
+  /** 1–3: a clear always earns the first star. */
+  count: number;
+}
+
+/**
+ * Stars earned by one run (not the level's best), for the clear card.
+ * @param {Targets | null} t
+ * @param {number} echoes
+ * @param {number} secs
+ * @return {RunScore}
+ */
+export function scoreRun(t: Targets | null, echoes: number, secs: number): RunScore {
+  const echo = t !== null && echoes <= t.echoes;
+  const time = t !== null && Math.round(secs * 10) / 10 <= t.seconds;
+  return { echo, time, count: 1 + (echo ? 1 : 0) + (time ? 1 : 0) };
+}
+
+/** "✓ 最多 1 個回聲（你用了 2 個）　✗ 25 秒內" */
+export function runGoalsText(t: Targets, run: RunScore, used: number): string {
+  const echoGoal = t.echoes === 0 ? '不用回聲' : `最多 ${t.echoes} 個回聲`;
+  return `${run.echo ? '✓' : '✗'} ${echoGoal}（你用了 ${used} 個）　${run.time ? '✓' : '✗'} ${t.seconds} 秒內`;
+}

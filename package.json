@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen:solutions": "GEN_SOLUTIONS=1 vitest run --no-file-parallelism && GEN_PAR=1 vitest run tests/par.test.ts",
-    "shot": "node scripts/screenshot.mjs"
+    "shot": "node scripts/screenshot.mjs",
+    "determinism": "node scripts/determinism.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",

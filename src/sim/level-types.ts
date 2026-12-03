@@ -77,6 +77,8 @@ export interface FanDef {
   link: number;
   /** Reverse the logic: blows until the plates are pressed. */
   invert?: boolean;
+  /** A timed fan: blows for `cycle` seconds, rests for `cycle` seconds, from the start of each loop. */
+  cycle?: number;
 }
 
 export interface PortalDef {
@@ -120,6 +122,11 @@ export interface LevelDef {
   goal: Vec3;
   maxEchoes: number;
   echoSeconds: number;
+  /**
+   * Echoes replay backwards: each starts where its recording ended and walks back to where it
+   * began, then stands there. Crates are not supported on such levels.
+   */
+  reverseEchoes?: boolean;
   blocks: BlockDef[];
   plates: PlateDef[];
   doors: DoorDef[];

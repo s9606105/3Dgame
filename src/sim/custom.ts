@@ -35,11 +35,13 @@ export const enum Tile {
 export const TILE_COUNT = 6;
 export const TILE_TOP = [0, 0, 1.2, 2.4, 7, 0] as const;
 
-export type ObjKind = 'spawn' | 'goal' | 'plate' | 'switch' | 'timer' | 'door' | 'idoor' | 'fan' | 'pad' | 'portal' | 'box';
+export type ObjKind = 'spawn' | 'goal' | 'plate' | 'switch' | 'timer' | 'door' | 'idoor' | 'fan' | 'pad' | 'portal' | 'box' | 'belt' | 'lift' | 'tfan';
 /** Append-only: shared level links store the kind by name, so names must never change. */
-export const OBJ_KINDS: readonly ObjKind[] = ['spawn', 'goal', 'plate', 'switch', 'timer', 'door', 'idoor', 'fan', 'pad', 'portal', 'box'];
+export const OBJ_KINDS: readonly ObjKind[] = ['spawn', 'goal', 'plate', 'switch', 'timer', 'door', 'idoor', 'fan', 'pad', 'portal', 'box', 'belt', 'lift', 'tfan'];
 /** Kinds whose behaviour depends on a colour group. */
-export const LINKED: ReadonlySet<ObjKind> = new Set(['plate', 'switch', 'timer', 'door', 'idoor', 'fan', 'portal']);
+export const LINKED: ReadonlySet<ObjKind> = new Set(['plate', 'switch', 'timer', 'door', 'idoor', 'fan', 'portal', 'belt', 'lift', 'tfan']);
+/** Kinds that keep a direction: doors 0–1 (across / along), belts 0–3 (far, right, near, left). */
+const MAX_R: Partial<Record<ObjKind, number>> = { door: 1, idoor: 1, belt: 3 };
 
 export interface CustomObj {
   k: ObjKind;
@@ -47,8 +49,9 @@ export interface CustomObj {
   z: number;
   /** Colour group 0..3. Every mechanism listens to all plates of its colour (all must be pressed). */
   c: number;
-  /** Doors only: 0 = spans left-right (blocks forward travel), 1 = spans forward-back. */
-  r: 0 | 1;
+  /** Doors: 0 = spans left-right (blocks forward travel), 1 = spans forward-back.
+   *  Belts: the way they carry you, 0 = toward the far side (up on the map), then clockwise. */
+  r: number;
 }
 
 export interface CustomLevel {
@@ -66,6 +69,18 @@ const FAN_HEIGHT = 7.5;
 const PAD_POWER = 14;
 const PAD_HALF = { x: 0.8, z: 0.8 };
 const GATE_HALF = { x: 0.9, z: 0.9 };
+export const BELT_SPEED = 3;
+/** A lift rises one cliff (2.4 m) and back. */
+export const LIFT_RISE = 2.4;
+const LIFT_SPEED = 1.6;
+/** A timed fan blows this long, then rests this long. */
+export const TFAN_SECONDS = 3;
+const BELT_DIRS = [
+  { x: 0, z: -BELT_SPEED },
+  { x: BELT_SPEED, z: 0 },
+  { x: 0, z: BELT_SPEED },
+  { x: -BELT_SPEED, z: 0 },
+] as const;
 
 export function emptyLevel(): CustomLevel {
   const tiles = new Array<number>(GRID * GRID).fill(Tile.Empty);
@@ -175,6 +190,8 @@ export function compile(lv: CustomLevel): LevelDef {
   const pads: LevelDef['pads'] = [];
   const portals: LevelDef['portals'] = [];
   const boxes: LevelDef['boxes'] = [];
+  const conveyors: LevelDef['conveyors'] = [];
+  const platforms: LevelDef['platforms'] = [];
   const pending = new Map<number, Vec3>();
   for (const o of lv.objs) {
     const p = at(o);
@@ -190,7 +207,28 @@ export function compile(lv: CustomLevel): LevelDef {
         });
         break;
       case 'fan':
-        fans.push({ pos: p, half: { x: 0.9, z: 0.9 }, height: FAN_HEIGHT, plates: byLink(o.c), link: o.c });
+      case 'tfan':
+        fans.push({ pos: p, half: { x: 0.9, z: 0.9 }, height: FAN_HEIGHT, plates: byLink(o.c), link: o.c, ...(o.k === 'tfan' ? { cycle: TFAN_SECONDS } : {}) });
+        break;
+      case 'belt':
+        // 6 cm proud of the floor, so the ground ray under the player hits the belt, not the tile.
+        conveyors.push({
+          center: { x: p.x, y: p.y + 0.06 - 0.25, z: p.z },
+          size: { x: CELL - 0.1, y: 0.5, z: CELL - 0.1 },
+          vel: BELT_DIRS[o.r % 4]!,
+          plates: byLink(o.c),
+          link: o.c,
+        });
+        break;
+      case 'lift':
+        platforms.push({
+          from: { x: p.x, y: p.y + 0.02 - 0.2, z: p.z },
+          to: { x: p.x, y: p.y + LIFT_RISE + 0.02 - 0.2, z: p.z },
+          size: { x: CELL - 0.2, y: 0.4, z: CELL - 0.2 },
+          speed: LIFT_SPEED,
+          plates: byLink(o.c),
+          link: o.c,
+        });
         break;
       case 'pad':
         pads.push({ pos: p, half: PAD_HALF, power: PAD_POWER });
@@ -226,13 +264,13 @@ export function compile(lv: CustomLevel): LevelDef {
     blocks,
     plates,
     doors,
-    platforms: [],
+    platforms,
     boxes,
     pads,
     fans,
     portals,
     crumbles,
-    conveyors: [],
+    conveyors,
   };
 }
 
@@ -280,13 +318,13 @@ export function parseLevel(d: unknown): CustomLevel {
     const q = x as Record<string, unknown>;
     if (typeof q !== 'object' || q === null) throw new Error('level: bad object');
     if (!OBJ_KINDS.includes(q.k as ObjKind)) throw new Error('level: bad kind');
-    if (!isInt(q.x, 0, GRID - 1) || !isInt(q.z, 0, GRID - 1) || !isInt(q.c ?? 0, 0, LINKS - 1) || !isInt(q.r ?? 0, 0, 1)) {
+    if (!isInt(q.x, 0, GRID - 1) || !isInt(q.z, 0, GRID - 1) || !isInt(q.c ?? 0, 0, LINKS - 1) || !isInt(q.r ?? 0, 0, 3)) {
       throw new Error('level: bad object fields');
     }
     const cell = (q.z as number) * GRID + (q.x as number);
     if (seen.has(cell)) throw new Error('level: overlapping objects');
     seen.add(cell);
-    return { k: q.k as ObjKind, x: q.x as number, z: q.z as number, c: (q.c ?? 0) as number, r: (q.r ?? 0) as 0 | 1 };
+    return { k: q.k as ObjKind, x: q.x as number, z: q.z as number, c: (q.c ?? 0) as number, r: (q.r ?? 0) as number };
   });
   return sanitize({ v: 1, name: o.name, hint: (o.hint ?? '') as string, echoes: o.echoes, tiles: o.tiles as number[], objs });
 }
@@ -300,6 +338,6 @@ function sanitize(lv: CustomLevel): CustomLevel {
     hint: clean(lv.hint, HINT_MAX),
     echoes: lv.echoes,
     tiles: [...lv.tiles],
-    objs: lv.objs.map((o) => ({ k: o.k, x: o.x, z: o.z, c: LINKED.has(o.k) ? o.c : 0, r: o.k === 'door' || o.k === 'idoor' ? o.r : 0 })),
+    objs: lv.objs.map((o) => ({ k: o.k, x: o.x, z: o.z, c: LINKED.has(o.k) ? o.c : 0, r: Math.min(o.r, MAX_R[o.k] ?? 0) })),
   };
 }

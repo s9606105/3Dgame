@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       # actions/checkout initialises a SHA-1 repo and cannot fetch this SHA-256 repository
       # ("couldn't find remote ref <64-hex>"), so check out with plain git instead.
@@ -36,7 +36,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Cross-browser determinism (share links must replay bit-identically)
+        env:
+          BROWSERS: chromium,firefox,webkit
+        run: node scripts/determinism.mjs
       - name: Headless smoke test (fails on any page error)
         env:
           SHOT_QUALITY: low

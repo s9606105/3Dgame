@@ -21,7 +21,7 @@ describe('progress backup code', async () => {
     p.record(LEVELS[7]!.id, 301.06, 0);
     p.record(LEVELS[49]!.id, 5000, 3); // clamped to the 1 hour cap
     const code = p.exportCode();
-    expect(code.length).toBeLessThan(160);
+    expect(code.length).toBeLessThan(LEVELS.length * 3); // short enough to paste anywhere; grows with the level count
     const back = Progress.decode(code);
     expect(back.best).toEqual({ [LEVELS[0]!.id]: 12.3, [LEVELS[7]!.id]: 301.1, [LEVELS[49]!.id]: 3600 });
     expect(back.echoes).toEqual({ [LEVELS[0]!.id]: 1, [LEVELS[7]!.id]: 0, [LEVELS[49]!.id]: 3 });

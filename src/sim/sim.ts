@@ -306,6 +306,10 @@ export class Sim {
     this.cc = cc;
   }
 
+  private get reverse(): boolean {
+    return this.level.reverseEchoes === true;
+  }
+
   get echoCount(): number {
     return this.echoes.length;
   }
@@ -446,7 +450,7 @@ export class Sim {
     this.weighted.fill(false);
     this.timers.fill(0);
     for (const e of this.echoes) {
-      e.track.sample(0, e.pose);
+      e.track.sample(0, e.pose, this.reverse);
       const c = { x: e.pose.x, y: e.pose.y + CENTER_OFFSET, z: e.pose.z };
       e.body.setTranslation(c, true);
       e.body.setNextKinematicTranslation(c);
@@ -595,7 +599,9 @@ export class Sim {
 
   private updateFans(): void {
     this.level.fans.forEach((def, i) => {
-      const on = this.active(def);
+      // Timed fans follow the loop clock, so an echo meets the same rhythm on every replay.
+      const phase = def.cycle ? Math.floor(this.tick / Math.round(def.cycle * TICK_RATE)) % 2 === 0 : true;
+      const on = this.active(def) && phase;
       if (on !== this.fans[i]) {
         this.fans[i] = on;
         this.events.push({ type: on ? 'fanOn' : 'fanOff', index: i, at: copy(def.pos) });
@@ -685,7 +691,7 @@ export class Sim {
     const p = this.player.pos;
     for (const e of this.echoes) {
       const prev = { x: e.pose.x, y: e.pose.y, z: e.pose.z };
-      e.track.sample(this.tick, e.pose);
+      e.track.sample(this.tick, e.pose, this.reverse);
       e.body.setNextKinematicTranslation({ x: e.pose.x, y: e.pose.y + CENTER_OFFSET, z: e.pose.z });
       this.kinematicDelta.set(e.body.handle, { x: e.pose.x - prev.x, y: e.pose.y - prev.y, z: e.pose.z - prev.z });
       // The recording says what the echo carries; replay its pick-ups and drops exactly.
@@ -937,7 +943,7 @@ export class Sim {
 
   private addEcho(track: EchoTrack): void {
     const pose: ActorPose = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, grounded: true, held: -1 };
-    track.sample(0, pose);
+    track.sample(0, pose, this.reverse);
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pose.x, pose.y + CENTER_OFFSET, pose.z),
     );
@@ -972,6 +978,7 @@ export class Sim {
       ...e.pose,
       playing: this.tick < e.track.length,
       progress: Math.min(1, this.tick / e.track.length),
+      reverse: this.reverse,
     }));
     const rec = this.recording;
     return {

@@ -1,0 +1,51 @@
+name: Gallery pre-check
+
+# A level submitted to the gallery (an issue with a #L= link) gets an automatic report:
+# the game's own decoder and rules run on it, and the result is posted as a comment.
+# It never adds the `level` label: publishing stays the owner's decision.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: precheck-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  precheck:
+    if: contains(github.event.issue.body, '#L=')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # actions/checkout cannot fetch this SHA-256 repository; plain git instead (default branch only).
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin "${{ github.event.repository.default_branch }}"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check the level
+        env:
+          # Untrusted text goes in through the environment only, never into the script itself.
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          REPORT_FILE: precheck.md
+        run: node scripts/precheck.mjs
+      - name: Post the report and tag the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" -F body=@precheck.md > /dev/null
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/labels" -f "labels[]=submission" > /dev/null

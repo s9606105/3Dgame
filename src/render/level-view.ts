@@ -648,7 +648,7 @@ export class LevelView {
     );
 
     while (this.echoes.length < curr.echoes.length) {
-      const e = makeActor('echo');
+      const e = makeActor(curr.echoes[this.echoes.length]!.reverse ? 'rewind' : 'echo');
       this.stage.level.add(e.root);
       this.echoes.push(e);
     }

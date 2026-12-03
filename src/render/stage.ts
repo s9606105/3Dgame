@@ -26,6 +26,7 @@ export const PALETTE = {
   playerBody: 0xfff6e6,
   playerCore: 0xffa23d,
   echo: 0x6fe6ff,
+  rewind: 0xff8ad8,
   links: [0xffc94a, 0xff6fae, 0x8f7dff, 0x5df2a0] as const,
 };
 

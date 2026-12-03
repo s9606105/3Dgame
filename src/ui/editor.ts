@@ -15,6 +15,8 @@ import {
   GRID,
   LINKED,
   type ObjKind,
+  BELT_SPEED,
+  TFAN_SECONDS,
   TIMER_SECONDS,
   Tile,
   emptyLevel,
@@ -51,6 +53,9 @@ const TOOLS: ToolDef[] = [
   { id: 'pad', label: '彈跳墊', tip: '彈到約 3.8 公尺高', tool: { kind: 'obj', obj: 'pad' } },
   { id: 'portal', label: '星門', tip: '同顏色兩個一組，互相傳送', tool: { kind: 'obj', obj: 'portal' } },
   { id: 'box', label: '箱子', tip: '可以拿起來搬（G 鍵），能壓板子、當台階', tool: { kind: 'obj', obj: 'box' } },
+  { id: 'belt', label: '輸送帶', tip: `把人和箱子往箭頭方向送（每秒 ${BELT_SPEED} 公尺）；再點一次換方向；有同色壓力板時，壓住才會轉`, tool: { kind: 'obj', obj: 'belt' } },
+  { id: 'lift', label: '升降台', tip: '上下來回 2.4 公尺，能載你上高台；有同色壓力板時，壓住才會動', tool: { kind: 'obj', obj: 'lift' } },
+  { id: 'tfan', label: '計時風扇', tip: `吹 ${TFAN_SECONDS} 秒、停 ${TFAN_SECONDS} 秒，每一輪從頭計時；回聲要抓準節奏`, tool: { kind: 'obj', obj: 'tfan' } },
 ];
 
 const LINK_CSS = ['#ffc94a', '#ff6fae', '#8f7dff', '#5df2a0'];
@@ -379,8 +384,8 @@ export class Editor {
   private place(x: number, z: number, k: ObjKind, here: number): void {
     const objs = this.lv.objs;
     const cur = here >= 0 ? objs[here]! : null;
-    if (cur && (k === 'door' || k === 'idoor') && cur.k === k && cur.c === this.color) {
-      cur.r = cur.r === 0 ? 1 : 0; // click again to rotate
+    if (cur && (k === 'door' || k === 'idoor' || k === 'belt') && cur.k === k && cur.c === this.color) {
+      cur.r = (cur.r + 1) % (k === 'belt' ? 4 : 2); // click again to rotate
       return;
     }
     if (here >= 0) objs.splice(here, 1);
@@ -580,8 +585,34 @@ export class Editor {
         g.fillStyle = 'rgba(255,255,255,0.35)';
         g.fill();
         break;
+      case 'belt':
+        g.fillStyle = '#4a4560';
+        g.fillRect(cx - s * 0.46, cy - s * 0.46, s * 0.92, s * 0.92);
+        g.strokeStyle = col;
+        g.lineWidth = Math.max(1, s * 0.05);
+        g.strokeRect(cx - s * 0.46, cy - s * 0.46, s * 0.92, s * 0.92);
+        glyph(['↑', '→', '↓', '←'][o.r % 4]!, col, 0.55);
+        break;
+      case 'lift':
+        g.fillStyle = '#d8d2ee';
+        g.fillRect(cx - s * 0.4, cy - s * 0.4, s * 0.8, s * 0.8);
+        g.strokeStyle = col;
+        g.lineWidth = Math.max(2, s * 0.07);
+        g.strokeRect(cx - s * 0.4, cy - s * 0.4, s * 0.8, s * 0.8);
+        glyph('⇕', '#2a2440', 0.45);
+        break;
+      case 'tfan':
+        g.strokeStyle = col;
+        g.setLineDash([s * 0.12, s * 0.08]);
+        g.beginPath();
+        g.arc(cx, cy, s * 0.36, 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+        glyph('↑', col, 0.5);
+        break;
     }
-    if (LINKED.has(o.k) && o.k !== 'door' && o.k !== 'idoor') this.drawShape(o, o.k === 'switch' || o.k === 'fan' || o.k === 'portal' ? '#ffffff' : '#2a2440');
+    // Belts carry an arrow where the shape would go; their colour is the border.
+    if (LINKED.has(o.k) && o.k !== 'door' && o.k !== 'idoor' && o.k !== 'belt') this.drawShape(o, o.k === 'switch' || o.k === 'fan' || o.k === 'tfan' || o.k === 'portal' ? '#ffffff' : '#2a2440');
     if (o.k === 'door' || o.k === 'idoor') this.drawShape(o, '#2a2440');
   }
 }

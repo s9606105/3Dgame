@@ -14,6 +14,7 @@ import { LEVELS } from './sim/levels';
 import { CharacterSelect } from './ui/character-select';
 import { Editor } from './ui/editor';
 import { GalleryScreen } from './ui/gallery-screen';
+import { BoardScreen } from './ui/board-screen';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
 import { Progress } from './ui/progress';
@@ -50,9 +51,10 @@ async function boot(): Promise<void> {
     const editor = new Editor();
     const characters = new CharacterSelect();
     const gallery = new GalleryScreen();
-    hud.setTech(`${stage.backend} · v1.2`);
+    const board = new BoardScreen();
+    hud.setTech(`${stage.backend} · v1.3`);
     hud.setTouch(input.isTouch);
-    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery);
+    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery, board);
 
     const params = new URLSearchParams(location.search);
     const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
@@ -87,6 +89,22 @@ async function boot(): Promise<void> {
     for (const id of ['gallery-btn', 'gallery-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.openGallery());
     }
+    for (const id of ['board-btn', 'board-hud-btn']) {
+      document.getElementById(id)?.addEventListener('click', () => game.openBoard());
+    }
+    const musicBtn = $('music-hud-btn');
+    const showMusic = (on: boolean) => {
+      musicBtn.textContent = on ? '音樂：開' : '音樂：關';
+      musicBtn.setAttribute('aria-pressed', String(on));
+    };
+    showMusic(audio.musicEnabled);
+    musicBtn.addEventListener('click', () => {
+      audio.unlock();
+      showMusic(audio.toggleMusic());
+    });
+    document.getElementById('relay-hud-btn')?.addEventListener('click', () => void game.shareRelay());
+    document.getElementById('relay-accept')?.addEventListener('click', () => void game.acceptRelay());
+    document.getElementById('submit-btn')?.addEventListener('click', () => game.submitFromCard());
     for (const id of ['daily-btn', 'daily-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.playDaily());
     }
@@ -102,6 +120,16 @@ async function boot(): Promise<void> {
     document.getElementById('levels-btn')?.addEventListener('click', () => game.openLevels());
     document.getElementById('menu-btn')?.addEventListener('click', () => game.openLevels());
     canvas.addEventListener('pointerdown', () => hud.setTouch(input.isTouch));
+    // Phone menu drop-down: toggled by 選單, closed by picking an item or touching the game.
+    const bar = $('hud-bar');
+    const more = $('hud-more');
+    const setMenu = (open: boolean) => {
+      bar.classList.toggle('open', open);
+      more.setAttribute('aria-expanded', String(open));
+    };
+    more.addEventListener('click', () => setMenu(!bar.classList.contains('open')));
+    $('hud-menu').addEventListener('click', () => setMenu(false));
+    canvas.addEventListener('pointerdown', () => setMenu(false));
     if (params.has('autostart')) game.start();
     if (params.has('editor')) game.openEditor();
     if (params.has('daily')) game.playDaily();
@@ -122,3 +150,10 @@ async function boot(): Promise<void> {
 }
 
 void boot();
+
+// Offline + instant repeat visits (production builds only; the dev server must not be cached).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err: unknown) => console.warn('service worker not registered', err));
+  });
+}

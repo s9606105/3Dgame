@@ -146,6 +146,14 @@ try {
   await mp.waitForTimeout(1500);
   if (await mp.isHidden('.btn-grab')) errors.push('touch: grab button hidden on a crate level');
   await mp.screenshot({ path: `${out}/6-phone-crates.png` });
+  // Phone menu: one 選單 button opens the feature list.
+  if (await mp.isVisible('#daily-hud-btn')) errors.push('phone: menu items should be folded into 選單');
+  await mp.click('#hud-more');
+  await mp.waitForSelector('#daily-hud-btn', { state: 'visible' });
+  await mp.screenshot({ path: `${out}/6-phone-menu.png` });
+  await mp.click('#character-hud-btn');
+  await mp.waitForSelector('#character-screen:not([hidden])');
+  if (await mp.isVisible('#daily-hud-btn')) errors.push('phone: menu should close after picking an item');
   await phone.close();
 
   // Community gallery: GitHub answered with one approved level (stubbed, so the test does not
@@ -176,6 +184,83 @@ try {
   await page.waitForFunction(() => window.__echo?.game.debugState().daily >= 1, null, { timeout: 30000 });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/daily.png` });
+
+  // Relay: leave an echo, pass it on, and the receiver starts with it on the field.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await page.goto(url('level=1&autostart'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+  await page.keyboard.press('KeyR');
+  await hold('KeyA', 500);
+  await page.keyboard.press('KeyR');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.echoes.length === 1);
+  await page.click('#relay-hud-btn');
+  await page.waitForTimeout(500);
+  const relayText = await page.evaluate(() => navigator.clipboard.readText());
+  const relayUrl = /https?:\S+#R=\S+/.exec(relayText)?.[0];
+  if (!relayUrl) errors.push(`relay: no link copied (${relayText.slice(0, 80)})`);
+  else {
+    await page.goto(relayUrl);
+    await page.waitForSelector('#relay-screen:not([hidden])', { timeout: 30000 });
+    await page.screenshot({ path: `${out}/relay-card.png` });
+    await page.click('#relay-accept');
+    await page.waitForFunction(() => window.__echo.game.debugState().snapshot.echoes.length === 1, null, { timeout: 30000 });
+    const st = await state();
+    if (st.snapshot.tick > 240) errors.push(`relay: expected a fresh loop, tick ${st.snapshot.tick}`);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${out}/relay-play.png` });
+  }
+  // Island 12: a reversed (pink) echo starts where the recording ended.
+  await page.goto(url('level=56&autostart'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+  await page.keyboard.press('KeyR');
+  await hold('KeyA', 900);
+  await page.keyboard.press('KeyR');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.echoes[0]?.reverse === true);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}/island12-reverse.png` });
+
+  // Music toggle in the menu bar.
+  await page.click('#music-hud-btn');
+  if ((await page.textContent('#music-hud-btn')) !== '音樂：關') errors.push('music: toggle label did not change');
+  await page.click('#music-hud-btn');
+
+  // Saturday: the daily is a player level from the (stubbed) gallery.
+  const sat = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  sat.setDefaultTimeout(120000); // CI renders with a slow software GPU, like the main page
+  sat.on('pageerror', (e) => errors.push(`saturday pageerror: ${e.message}`));
+  await sat.clock.setFixedTime(new Date('2026-12-12T12:00:00+08:00'));
+  await sat.route('https://api.github.com/**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ number: 5, created_at: '2026-12-08T00:00:00Z', title: '[關卡] 週六測試', body: `#L=${gallery[0].code}`, html_url: 'https://github.com/s9606105/3Dgame/issues/5', user: { login: 'tester' } }]),
+    }),
+  );
+  await sat.goto(url('daily'));
+  await sat.waitForFunction(() => window.__echo?.game.debugState().custom === 'link' && window.__echo.game.debugState().daily >= 1, null, { timeout: 30000 });
+  await sat.waitForTimeout(1200);
+  await sat.screenshot({ path: `${out}/daily-saturday.png` });
+  await sat.close();
+
+  // Leaderboard: stubbed board from the data branch, opened on the current level.
+  await page.route('https://raw.githubusercontent.com/**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ v: 1, levels: { '1-1': [{ name: 'speedy', ticks: 301, echoes: 0, issue: 7, at: '2026-12-03' }, { name: '<b>x</b>', ticks: 402, echoes: 1, issue: 8, at: '2026-12-03' }] } }),
+    }),
+  );
+  await page.goto(url('level=1'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.evaluate(() => localStorage.removeItem('echo-isles:board:v1'));
+  await page.click('#board-btn');
+  await page.waitForSelector('#board-list ol.board li');
+  const who = await page.locator('#board-list .who').allTextContents();
+  if (who.join('|') !== 'speedy|<b>x</b>') errors.push(`board: unexpected rows ${who}`);
+  await page.screenshot({ path: `${out}/board.png` });
+  await page.click('#board-close');
 
   // Stuck → the solution button appears → watch the built-in solution to the end.
   await page.goto(url('level=2&autostart'));

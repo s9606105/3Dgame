@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -26,13 +28,38 @@ function rapierWasmAsFile(): Plugin {
   };
 }
 
+/**
+ * Emits sw.js with the exact list of built files, so a visit precaches everything (including the
+ * 3 MB physics WASM) and later visits start instantly and work offline.
+ * Why generated, not hand-written: the cache name is a hash of the file list, so every deploy
+ * gets a fresh cache and the old one is deleted on activation; no stale-asset bugs.
+ */
+function serviceWorker(): Plugin {
+  return {
+    name: 'echo-service-worker',
+    apply: 'build',
+    generateBundle(_opts, bundle) {
+      const files = Object.keys(bundle).filter((f) => f !== 'sw.js' && !f.endsWith('.map') && f !== 'selftest.html' && !f.includes('selftest'));
+      const version = createHash('sha256').update(files.sort().join('\n')).digest('hex').slice(0, 12);
+      const source = readFileSync(new URL('./src/sw-template.js', import.meta.url), 'utf8')
+        .replace('__VERSION__', version)
+        .replace('__FILES__', JSON.stringify(['./', 'manifest.webmanifest', 'icon.svg', ...files]));
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+    },
+  };
+}
+
 // Relative base so the build works under any GitHub Pages sub-path (/3Dgame/).
 export default defineConfig({
   base: './',
-  plugins: [rapierWasmAsFile()],
+  plugins: [rapierWasmAsFile(), serviceWorker()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      // selftest.html replays every solution with no renderer (cross-browser determinism check).
+      input: { main: 'index.html', selftest: 'selftest.html' },
+    },
   },
   test: {
     environment: 'node',

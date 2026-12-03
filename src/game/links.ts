@@ -1,7 +1,8 @@
 /**
  * MODULE: game/links
  * Purpose: Handles the three kinds of links the game understands, all carried after `#`:
- *          `p=` progress backup, `L=` player-made level, `r=` a friend's verified clear.
+ *          `p=` progress backup, `L=` player-made level, `r=` a friend's verified clear,
+ *          `R=` a relay: a friend's echoes on a level, for you to add to and finish.
  * Use case: handleLinks(game, hud, progress) once at boot.
  *
  * Every payload is untrusted text: each decoder bounds and validates it, and a bad link only
@@ -9,7 +10,7 @@
  */
 
 import { decodeLevel, problems } from '../sim/custom';
-import { analyseReplay, decodeReplay, levelOf } from '../sim/replay';
+import { analyseReplay, applyRelay, decodeReplay, levelOf } from '../sim/replay';
 import { Sim, initPhysics } from '../sim/sim';
 import type { Hud } from '../ui/hud';
 import { Progress } from '../ui/progress';
@@ -59,6 +60,26 @@ export async function handleLinks(game: Game, hud: Hud, progress: Progress): Pro
     } catch (err) {
       console.warn('share link rejected', err);
       hud.banner('這個挑戰連結無效或已損壞', 3000);
+    }
+  }
+
+  // A relay: rebuild the friend's echoes on a scratch sim first, so a bad link never reaches play.
+  const relay = hash.get('R');
+  if (relay) {
+    try {
+      const log = await decodeReplay(relay);
+      await initPhysics();
+      const { def, index } = levelOf(log);
+      if (index < 0) throw new Error('unknown level');
+      const check = new Sim(def);
+      applyRelay(check, log);
+      const echoes = check.echoCount;
+      check.dispose();
+      if (echoes < 1) throw new Error('relay has no echoes');
+      game.offerRelay(log, index, echoes);
+    } catch (err) {
+      console.warn('relay link rejected', err);
+      hud.banner('這個接力連結無效或已損壞', 3000);
     }
   }
 }

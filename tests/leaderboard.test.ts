@@ -4,6 +4,7 @@ import { verifyScore } from '../src/game/verify-score';
 import { initPhysics } from '../src/sim/sim';
 import solutions from '../src/sim/solutions.json';
 import par from '../src/sim/par.json';
+import { PHYSICS_VERSION } from '../src/sim/physics-version';
 
 const e = (name: string, ticks: number, echoes = 1, issue = 1) => ({ name, ticks, echoes, issue, at: '2026-12-03' });
 
@@ -43,6 +44,7 @@ describe('parseBoard', () => {
     expect(Object.keys(b.levels)).toEqual(['1-1']);
     expect(b.levels['1-1']).toHaveLength(1);
     expect(parseBoard(null).levels).toEqual({});
+    expect(parseBoard({ levels: { '1-1': [{ ...e('a', 1), pv: 2 }] } }).levels['1-1']![0]!.pv).toBe(2);
   });
 });
 
@@ -63,7 +65,7 @@ describe('verifyScore (what the workflow runs)', () => {
   it('re-simulates a real run and reports its true time', async () => {
     const code = (solutions as Record<string, string>)['3-2']!;
     const v = await verifyScore(`我跑了 0.1 秒！\n\nhttps://x/?level=1#r=${code}\n`);
-    expect(v).toMatchObject({ ok: true, levelId: '3-2', ticks: (par as Record<string, { ticks: number }>)['3-2']!.ticks });
+    expect(v).toMatchObject({ ok: true, pv: PHYSICS_VERSION, levelId: '3-2', ticks: (par as Record<string, { ticks: number }>)['3-2']!.ticks });
   });
 
   it('rejects a missing or tampered link', async () => {

@@ -23,6 +23,8 @@ export interface ScoreEntry {
   issue: number;
   /** ISO date of acceptance. */
   at: string;
+  /** PHYSICS_VERSION the run was verified under (absent on entries from before it existed = 1). */
+  pv?: number;
 }
 
 export interface Board {
@@ -73,7 +75,14 @@ export function parseBoard(d: unknown): Board {
           typeof x.name === 'string' && Number.isInteger(x.ticks) && Number.isInteger(x.echoes) && Number.isInteger(x.issue) && typeof x.at === 'string',
       )
       .slice(0, BOARD_SIZE)
-      .map((x) => ({ name: x.name.slice(0, 40), ticks: x.ticks, echoes: x.echoes, issue: x.issue, at: x.at.slice(0, 10) }));
+      .map((x) => ({
+        name: x.name.slice(0, 40),
+        ticks: x.ticks,
+        echoes: x.echoes,
+        issue: x.issue,
+        at: x.at.slice(0, 10),
+        ...(Number.isInteger(x.pv) ? { pv: x.pv } : {}),
+      }));
   }
   return out;
 }
@@ -123,5 +132,9 @@ export function scoreSubmitUrl(levelId: string, levelName: string, replayUrl: st
   const q = new URLSearchParams({ title: `[成績] ${levelId} ${secs.toFixed(1)} 秒`, body });
   return `https://github.com/${REPO}/issues/new?${q.toString()}`;
 }
+
+/** Per-account and whole-repo submission caps per hour, enforced by the workflow before it runs anything. */
+export const RATE_PER_USER = 5;
+export const RATE_TOTAL = 60;
 
 export const formatTicks = (t: number): string => (t / 60).toFixed(2);

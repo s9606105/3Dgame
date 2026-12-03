@@ -7,6 +7,7 @@
 import { type Board, fetchBoard, formatTicks } from '../game/leaderboard';
 import { REPO } from '../game/gallery';
 import { LEVELS } from '../sim/levels';
+import { PHYSICS_VERSION } from '../sim/physics-version';
 
 export class BoardScreen {
   private readonly screen = document.getElementById('board-screen') as HTMLElement;
@@ -72,7 +73,10 @@ export class BoardScreen {
       name.rel = 'noopener';
       const t = document.createElement('span');
       t.className = 'time';
-      t.textContent = `${formatTicks(r.ticks)} 秒 · ${r.echoes} 回聲`;
+      // Verified under older physics: still valid then, but no longer replayable as-is.
+      const old = (r.pv ?? 1) !== PHYSICS_VERSION;
+      t.textContent = `${formatTicks(r.ticks)} 秒 · ${r.echoes} 回聲${old ? ' · 舊版' : ''}`;
+      if (old) t.title = '這筆成績是在舊版物理下驗證的';
       li.append(rank, name, t);
       ol.append(li);
     });

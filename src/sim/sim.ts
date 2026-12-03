@@ -13,7 +13,7 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import type { Collider, KinematicCharacterController, RigidBody, World } from '@dimforge/rapier3d-deterministic-compat';
 import { EchoTrack } from './echo';
-import type { BoxDef, DoorDef, LevelDef, PadDef, PlatformDef, PlateDef } from './levels';
+import type { BoxDef, DoorDef, FanDef, LevelDef, PadDef, PlatformDef, PlateDef } from './levels';
 import type { ActorPose, EchoView, InputFrame, SimEvent, Snapshot, Vec3 } from './types';
 
 export const TICK_RATE = 60;
@@ -48,6 +48,11 @@ const DOOR_SPEED = 3; // m/s
 const PLATFORM_PAUSE_TICKS = 45;
 const FALL_LIMIT_Y = -25;
 const GOAL_RADIUS = 1.0;
+/** Updraft: vertical speed approaches a target that falls to zero at the column top (a stable hover). */
+const FAN_LIFT = 7;
+const FAN_ACCEL = 40;
+/** Distance below the top over which the target speed eases from FAN_LIFT to 0. */
+const FAN_EASE = 1.0;
 /** An echo becomes solid to the live player once they no longer overlap. */
 const ECHO_SOLID_DIST = RADIUS * 2 + 0.1;
 
@@ -133,6 +138,7 @@ export class Sim {
   private readonly doors: DoorState[] = [];
   private readonly platforms: PlatformState[] = [];
   private readonly plates: boolean[];
+  private readonly fans: boolean[];
   private recording: EchoTrack | null = null;
   private events: SimEvent[] = [];
   /** Per-tick translation of every kinematic body, keyed by rigid-body handle (for carrying). */
@@ -187,6 +193,7 @@ export class Sim {
     }
 
     this.plates = level.plates.map(() => false);
+    this.fans = level.fans.map(() => false);
 
     const pbody = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
@@ -347,6 +354,7 @@ export class Sim {
       pl.body.setNextKinematicTranslation(pl.def.from);
     }
     this.plates.fill(false);
+    this.fans.fill(false);
     for (const e of this.echoes) {
       e.track.sample(0, e.pose);
       const c = { x: e.pose.x, y: e.pose.y + CENTER_OFFSET, z: e.pose.z };
@@ -375,6 +383,7 @@ export class Sim {
     this.updatePlates();
     this.updateDoors();
     this.updatePlatforms();
+    this.updateFans();
     this.updateEchoes();
     this.updatePlayer(input);
 
@@ -475,6 +484,16 @@ export class Sim {
     }
   }
 
+  private updateFans(): void {
+    this.level.fans.forEach((def, i) => {
+      const on = this.platesHeld(def.plates);
+      if (on !== this.fans[i]) {
+        this.fans[i] = on;
+        this.events.push({ type: on ? 'fanOn' : 'fanOff', index: i, at: copy(def.pos) });
+      }
+    });
+  }
+
   private updateEchoes(): void {
     const p = this.player.pos;
     for (const e of this.echoes) {
@@ -544,10 +563,25 @@ export class Sim {
     }
     if (p.vel.y <= 0) p.boosted = false;
 
-    const rising = p.vel.y > 0;
-    const g = rising && !input.jump && !p.boosted ? GRAVITY * LOW_JUMP_GRAVITY_MULT : GRAVITY;
-    p.vel.y = Math.max(-MAX_FALL, p.vel.y - g * DT);
-    if (p.grounded && p.vel.y < 0) p.vel.y = -1;
+    const fan = this.level.fans.find((d, i) => this.fans[i] === true && inFan(d, p.pos));
+    if (fan) {
+      // Inside an updraft gravity is replaced by a pull toward the column top, where the
+      // target speed is zero: the player settles into a hover and can drift off onto a ledge.
+      const top = fan.pos.y + fan.height;
+      const target = FAN_LIFT * Math.max(-1, Math.min(1, (top - p.pos.y) / FAN_EASE));
+      const dv = target - p.vel.y;
+      p.vel.y += Math.max(-FAN_ACCEL * DT, Math.min(FAN_ACCEL * DT, dv));
+      if (p.vel.y > 0) {
+        p.grounded = false;
+        p.coyote = 0;
+      }
+      p.boosted = false;
+    } else {
+      const rising = p.vel.y > 0;
+      const g = rising && !input.jump && !p.boosted ? GRAVITY * LOW_JUMP_GRAVITY_MULT : GRAVITY;
+      p.vel.y = Math.max(-MAX_FALL, p.vel.y - g * DT);
+      if (p.grounded && p.vel.y < 0) p.vel.y = -1;
+    }
 
     // Ride whatever kinematic body we are standing on (platforms, echoes, doors).
     let carry: Vec3 | undefined;
@@ -650,6 +684,7 @@ export class Sim {
       doors: this.doors.map((d) => ({ y: d.body.translation().y, open: d.open })),
       platforms: this.platforms.map((pl) => ({ x: pl.pos.x, y: pl.pos.y, z: pl.pos.z })),
       plates: [...this.plates],
+      fans: [...this.fans],
       recording: rec
         ? { progress: rec.length / rec.capacity, secondsLeft: (rec.capacity - rec.length) / TICK_RATE }
         : null,
@@ -684,5 +719,15 @@ function onPad(def: PadDef, w: Vec3): boolean {
     Math.abs(w.z - def.pos.z) < def.half.z &&
     w.y > def.pos.y - 0.2 &&
     w.y < def.pos.y + 0.2
+  );
+}
+
+/** True when the player's feet are inside a fan's column (a little slack above the top). */
+function inFan(def: FanDef, w: Vec3): boolean {
+  return (
+    Math.abs(w.x - def.pos.x) < def.half.x &&
+    Math.abs(w.z - def.pos.z) < def.half.z &&
+    w.y > def.pos.y - 0.2 &&
+    w.y < def.pos.y + def.height + 0.6
   );
 }

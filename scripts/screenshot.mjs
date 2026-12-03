@@ -82,6 +82,16 @@ try {
   await page.keyboard.up('KeyW');
   await page.screenshot({ path: `${out}/4-jump-pad.png` });
 
+  // Island 3, level 3-1: standing on the plate spins the fan up.
+  await page.goto(url('level=11&autostart'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(800);
+  await hold('KeyD', 650);
+  await hold('KeyW', 120);
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.fans[0] === true, null, { timeout: 8000 });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${out}/7-fan.png` });
+
   // Level select (all unlocked via ?all).
   await page.goto(url('level=1&all'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
@@ -100,7 +110,7 @@ try {
   await mp.screenshot({ path: `${out}/6-phone.png` });
   await phone.close();
 
-  for (const lvl of [3, 4, 5, 7, 8]) {
+  for (const lvl of [3, 5, 8, 9, 10, 12, 13, 14, 15]) {
     await page.goto(url(`level=${lvl}&autostart`));
     await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
     await page.waitForTimeout(1500);

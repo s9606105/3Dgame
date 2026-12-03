@@ -258,6 +258,13 @@ class Game {
         case 'plateRelease':
           this.audio.play('plateOff');
           break;
+        case 'fanOn':
+          this.audio.play('fanOn');
+          if (at) this.fx.burst(PALETTE.links[this.sim.level.fans[e.index ?? 0]!.link % 4]!, at.x, at.y + 0.3, at.z, 16, 4, 0.8);
+          break;
+        case 'fanOff':
+          this.audio.play('fanOff');
+          break;
         case 'doorOpen':
         case 'doorClose':
           this.audio.play('door');
@@ -316,7 +323,7 @@ async function boot(): Promise<void> {
     const audio = new Audio();
     const progress = Progress.load();
     const levels = new LevelSelect(progress);
-    hud.setTech(`${stage.backend} · v0.2`);
+    hud.setTech(`${stage.backend} · v0.3`);
     hud.setTouch(input.isTouch);
     const game = new Game(stage, input, hud, audio, progress, levels);
 

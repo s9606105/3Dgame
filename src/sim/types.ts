@@ -25,6 +25,8 @@ export const NO_INPUT: Readonly<InputFrame> = Object.freeze({ moveX: 0, moveZ: 0
 export type SimEventType =
   | 'jump'
   | 'bounce'
+  | 'fanOn'
+  | 'fanOff'
   | 'land'
   | 'platePress'
   | 'plateRelease'
@@ -81,6 +83,8 @@ export interface Snapshot {
   doors: { y: number; open: number }[];
   platforms: BodyView[];
   plates: boolean[];
+  /** Per fan: blowing this tick. */
+  fans: boolean[];
   recording: { progress: number; secondsLeft: number } | null;
   status: 'playing' | 'complete';
 }

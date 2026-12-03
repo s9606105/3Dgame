@@ -497,7 +497,7 @@ body.touch #hud-hint {
 }
 
 .card.wide {
-  width: min(680px, 100%);
+  width: min(760px, 100%);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
 }
@@ -517,9 +517,16 @@ body.touch #hud-hint {
 
 .level-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 10px;
   margin-bottom: 6px;
+}
+
+/* Five levels per island: one row per island when there is room. */
+@media (min-width: 700px) {
+  .level-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
 }
 
 .card .level-grid button {

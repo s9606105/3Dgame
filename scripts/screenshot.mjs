@@ -86,9 +86,14 @@ try {
   await page.goto(url('level=11&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.waitForTimeout(800);
-  await hold('KeyD', 650);
-  await hold('KeyW', 120);
-  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.fans[0] === true, null, { timeout: 8000 });
+  // Hold keys until the sim reaches a state, not for a fixed time: a slow software GPU
+  // advances fewer ticks per wall-clock second (this flaked on CI as a timeout).
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.player.x > 3.1, null, { timeout: 60000 });
+  await page.keyboard.up('KeyD');
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.fans[0] === true, null, { timeout: 60000 });
+  await page.keyboard.up('KeyW');
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/7-fan.png` });
 

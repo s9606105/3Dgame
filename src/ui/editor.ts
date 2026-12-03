@@ -49,6 +49,7 @@ const TOOLS: ToolDef[] = [
   { id: 'fan', label: '風扇', tip: '把你吹上高塔；沒有同色壓力板就一直轉', tool: { kind: 'obj', obj: 'fan' } },
   { id: 'pad', label: '彈跳墊', tip: '彈到約 3.8 公尺高', tool: { kind: 'obj', obj: 'pad' } },
   { id: 'portal', label: '星門', tip: '同顏色兩個一組，互相傳送', tool: { kind: 'obj', obj: 'portal' } },
+  { id: 'box', label: '箱子', tip: '可以拿起來搬（G 鍵），能壓板子、當台階', tool: { kind: 'obj', obj: 'box' } },
 ];
 
 const LINK_CSS = ['#ffc94a', '#ff6fae', '#8f7dff', '#5df2a0'];
@@ -545,6 +546,17 @@ export class Editor {
         g.fillStyle = '#5df2a0';
         g.fillRect(cx - s * 0.32, cy - s * 0.32, s * 0.64, s * 0.64);
         glyph('⇧', '#1f6b45', 0.45);
+        break;
+      case 'box':
+        g.fillStyle = '#c98f4f';
+        g.fillRect(cx - s * 0.34, cy - s * 0.34, s * 0.68, s * 0.68);
+        g.strokeStyle = '#7a5226';
+        g.lineWidth = Math.max(1, s * 0.05);
+        g.strokeRect(cx - s * 0.34, cy - s * 0.34, s * 0.68, s * 0.68);
+        g.beginPath();
+        g.moveTo(cx - s * 0.34, cy - s * 0.34);
+        g.lineTo(cx + s * 0.34, cy + s * 0.34);
+        g.stroke();
         break;
       case 'portal':
         g.strokeStyle = col;

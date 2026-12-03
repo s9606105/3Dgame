@@ -162,6 +162,7 @@ export class Game {
       this.monitor.reset();
       this.target.set(def.spawn.x, def.spawn.y, def.spawn.z);
       this.rig.reset(this.target, def.spawnYaw);
+      document.body.classList.toggle('has-boxes', def.boxes.length > 0);
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
       this.hud.update(this.curr, def.maxEchoes);
       $('complete-screen').hidden = true;
@@ -420,6 +421,17 @@ export class Game {
           break;
         case 'fall':
           this.hud.banner('掉下去了，回到起點');
+          break;
+        case 'grab':
+          this.audio.play('plateOn');
+          if (at) this.fx.burst(0xc98f4f, at.x, at.y, at.z, 8, 1.6, 0.4);
+          break;
+        case 'drop':
+          this.audio.play('land');
+          break;
+        case 'grabDeny':
+          this.audio.play('deny');
+          this.hud.banner(this.curr.player.held !== undefined && this.curr.player.held >= 0 ? '前面放不下' : '附近沒有箱子');
           break;
         case 'complete':
           this.onComplete();

@@ -487,6 +487,17 @@ body.touch #hud-hint {
   font-size: 13px;
 }
 
+.btn-grab {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 15px;
+  background: rgba(93, 190, 242, 0.5);
+}
+
+body:not(.has-boxes) .btn-grab {
+  display: none;
+}
+
 /* ---------------------------------------------------------------- menus */
 
 .actions {
@@ -936,4 +947,8 @@ body.touch #hud-echo {
   .char-blurb {
     display: none;
   }
+}
+
+body:not(.has-boxes) .box-key {
+  display: none;
 }

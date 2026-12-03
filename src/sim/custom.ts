@@ -35,8 +35,9 @@ export const enum Tile {
 export const TILE_COUNT = 6;
 export const TILE_TOP = [0, 0, 1.2, 2.4, 7, 0] as const;
 
-export type ObjKind = 'spawn' | 'goal' | 'plate' | 'switch' | 'timer' | 'door' | 'idoor' | 'fan' | 'pad' | 'portal';
-export const OBJ_KINDS: readonly ObjKind[] = ['spawn', 'goal', 'plate', 'switch', 'timer', 'door', 'idoor', 'fan', 'pad', 'portal'];
+export type ObjKind = 'spawn' | 'goal' | 'plate' | 'switch' | 'timer' | 'door' | 'idoor' | 'fan' | 'pad' | 'portal' | 'box';
+/** Append-only: shared level links store the kind by name, so names must never change. */
+export const OBJ_KINDS: readonly ObjKind[] = ['spawn', 'goal', 'plate', 'switch', 'timer', 'door', 'idoor', 'fan', 'pad', 'portal', 'box'];
 /** Kinds whose behaviour depends on a colour group. */
 export const LINKED: ReadonlySet<ObjKind> = new Set(['plate', 'switch', 'timer', 'door', 'idoor', 'fan', 'portal']);
 
@@ -173,6 +174,7 @@ export function compile(lv: CustomLevel): LevelDef {
   const fans: LevelDef['fans'] = [];
   const pads: LevelDef['pads'] = [];
   const portals: LevelDef['portals'] = [];
+  const boxes: LevelDef['boxes'] = [];
   const pending = new Map<number, Vec3>();
   for (const o of lv.objs) {
     const p = at(o);
@@ -192,6 +194,9 @@ export function compile(lv: CustomLevel): LevelDef {
         break;
       case 'pad':
         pads.push({ pos: p, half: PAD_HALF, power: PAD_POWER });
+        break;
+      case 'box':
+        boxes.push({ center: { x: p.x, y: p.y + 0.5, z: p.z }, size: 1 });
         break;
       case 'portal': {
         const a = pending.get(o.c);
@@ -222,7 +227,7 @@ export function compile(lv: CustomLevel): LevelDef {
     plates,
     doors,
     platforms: [],
-    boxes: [],
+    boxes,
     pads,
     fans,
     portals,

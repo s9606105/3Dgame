@@ -18,6 +18,7 @@ const MOVE_KEYS = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   jump: ['Space'],
+  grab: ['KeyG', 'ShiftLeft', 'ShiftRight'],
 };
 
 export class Input {
@@ -150,6 +151,8 @@ export class Input {
       }
       jump ||= pad.buttons[0]?.pressed ?? false;
     }
+    let grab = h(MOVE_KEYS.grab) || (pad?.buttons[5]?.pressed ?? false) || (pad?.buttons[4]?.pressed ?? false);
+    grab ||= this.touch?.grab ?? false;
     if (this.touch && (this.touch.moveX !== 0 || this.touch.moveY !== 0)) {
       ix = this.touch.moveX;
       iy = this.touch.moveY;
@@ -163,7 +166,7 @@ export class Input {
     // forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw)
     const s = Math.sin(cameraYaw);
     const c = Math.cos(cameraYaw);
-    return { moveX: -s * iy + c * ix, moveZ: -c * iy - s * ix, jump };
+    return { moveX: -s * iy + c * ix, moveZ: -c * iy - s * ix, jump, grab };
   }
 
   private pad(): Gamepad | null {

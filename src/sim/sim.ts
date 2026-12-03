@@ -12,9 +12,9 @@
 
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import type { Collider, KinematicCharacterController, RigidBody, World } from '@dimforge/rapier3d-deterministic-compat';
-import { EchoTrack } from './echo';
+import { EchoTrack, type Face } from './echo';
 import type { BoxDef, CrumbleDef, DoorDef, FanDef, LevelDef, PadDef, PlatformDef, PlateDef, PortalDef } from './levels';
-import type { ActorPose, EchoView, InputFrame, SimEvent, Snapshot, Vec3 } from './types';
+import type { ActorPose, BoxView, EchoView, InputFrame, SimEvent, Snapshot, Vec3 } from './types';
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
@@ -58,6 +58,10 @@ const FAN_EASE = 1.0;
 const CRUMBLE_DELAY = 36;
 /** An echo becomes solid to the live player once they no longer overlap. */
 const ECHO_SOLID_DIST = RADIUS * 2 + 0.1;
+/** How far beyond touching a box can be grabbed from (horizontal, metres). */
+const GRAB_REACH = 0.7;
+/** Gap between the actor's head and a carried box. */
+const CARRY_GAP = 0.05;
 
 let rapierReady: Promise<void> | null = null;
 
@@ -86,6 +90,14 @@ interface PlayerState {
   boosted: boolean;
   /** Just arrived through a portal: no re-teleport until the feet leave every portal pad. */
   portalLock: boolean;
+  grabHeld: boolean;
+  /** Box carried overhead, or -1. */
+  held: number;
+  /**
+   * Facing for dropping boxes. Kept apart from yaw on purpose: yaw comes from atan2 (visual
+   * only), while this is built from sqrt alone, so a drop lands on the same spot in every browser.
+   */
+  face: Face;
 }
 
 interface EchoState {
@@ -94,11 +106,16 @@ interface EchoState {
   collider: Collider;
   pose: ActorPose;
   solid: boolean;
+  /** Box this echo carries right now (follows the recording), or -1. */
+  held: number;
 }
 
 interface BoxState {
   def: BoxDef;
   body: RigidBody;
+  collider: Collider;
+  /** Who carries it: the live player, an echo, or nobody (a normal dynamic crate). */
+  holder: 'player' | EchoState | null;
 }
 
 interface DoorState {
@@ -172,6 +189,7 @@ export class Sim {
   /** Per-tick translation of every kinematic body, keyed by rigid-body handle (for carrying). */
   private readonly kinematicDelta = new Map<number, Vec3>();
   private readonly echoByCollider = new Map<number, EchoState>();
+  private readonly boxByCollider = new Map<number, BoxState>();
 
   /**
    * Builds the physics world for a level. Call initPhysics() first.
@@ -231,11 +249,12 @@ export class Sim {
           .setLinearDamping(0.8)
           .setCcdEnabled(true),
       );
-      world.createCollider(
+      const collider = world.createCollider(
         RAPIER.ColliderDesc.cuboid(b.size / 2, b.size / 2, b.size / 2).setDensity(1).setFriction(0.5),
         body,
       );
-      this.boxes.push({ def: b, body });
+      this.boxes.push({ def: b, body, collider, holder: null });
+      this.boxByCollider.set(collider.handle, this.boxes[this.boxes.length - 1]!);
     }
 
     this.plates = level.plates.map(() => false);
@@ -266,6 +285,9 @@ export class Sim {
       airVy: 0,
       boosted: false,
       portalLock: false,
+      grabHeld: false,
+      held: -1,
+      face: spawnFace(level.spawnYaw),
     };
 
     const cc = world.createCharacterController(0.02);
@@ -382,11 +404,15 @@ export class Sim {
     p.airVy = 0;
     p.boosted = false;
     p.portalLock = false;
+    p.held = -1;
+    p.face = spawnFace(L.spawnYaw);
     const c = { x: p.pos.x, y: p.pos.y + CENTER_OFFSET, z: p.pos.z };
     p.body.setTranslation(c, true);
     p.body.setNextKinematicTranslation(c);
 
     for (const b of this.boxes) {
+      if (b.holder) b.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      b.holder = null;
       b.body.setTranslation(b.def.center, true);
       b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       b.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -425,6 +451,7 @@ export class Sim {
       e.body.setTranslation(c, true);
       e.body.setNextKinematicTranslation(c);
       e.solid = false;
+      e.held = -1;
     }
     // Recording that was in progress is cancelled by a rewind it did not ask for.
     if (this.recording && this.recording.length > 0) {
@@ -452,13 +479,15 @@ export class Sim {
     this.updateConveyors();
     this.updateEchoes();
     this.updateCrumbles();
+    this.updateGrab(input);
     this.updatePlayer(input);
+    this.updateCarried();
 
     this.world.step();
     this.tick++;
 
     if (this.recording) {
-      this.recording.push(this.playerPose());
+      this.recording.push(this.playerPose(), this.player.face);
       if (this.recording.full) this.stopRecording();
     }
 
@@ -580,6 +609,7 @@ export class Sim {
     });
     // Crates on a running belt are carried at belt speed (vertical velocity left to gravity).
     for (const b of this.boxes) {
+      if (b.holder) continue;
       const t = b.body.translation();
       const foot = { x: t.x, y: t.y - b.def.size / 2, z: t.z };
       const i = this.level.conveyors.findIndex((c, k) => this.conveyors[k] && onTop(c, foot, 0));
@@ -658,6 +688,12 @@ export class Sim {
       e.track.sample(this.tick, e.pose);
       e.body.setNextKinematicTranslation({ x: e.pose.x, y: e.pose.y + CENTER_OFFSET, z: e.pose.z });
       this.kinematicDelta.set(e.body.handle, { x: e.pose.x - prev.x, y: e.pose.y - prev.y, z: e.pose.z - prev.z });
+      // The recording says what the echo carries; replay its pick-ups and drops exactly.
+      const want = e.pose.held ?? -1;
+      if (want !== e.held) {
+        if (e.held >= 0) this.dropBox(e.held, e.pose, e.track.face(this.tick), true);
+        if (want >= 0 && this.boxes[want]) this.takeBox(want, e);
+      }
       if (!e.solid) {
         const dx = e.pose.x - p.x;
         const dz = e.pose.z - p.z;
@@ -668,9 +704,110 @@ export class Sim {
   }
 
   private readonly kccFilter = (c: Collider): boolean => {
+    const b = this.boxByCollider.get(c.handle);
+    if (b) return b.holder !== 'player'; // the crate on your own head is not an obstacle
     const e = this.echoByCollider.get(c.handle);
     return e === undefined || e.solid;
   };
+
+  // ---------------------------------------------------------------- carrying
+
+  /** Grab button edge: drop what you carry, or pick up the nearest free box within reach. */
+  private updateGrab(input: InputFrame): void {
+    const p = this.player;
+    const press = input.grab === true && !p.grabHeld;
+    p.grabHeld = input.grab === true;
+    if (!press) return;
+    if (p.held >= 0) {
+      if (!this.dropBox(p.held, p.pos, p.face, false)) this.events.push({ type: 'grabDeny', at: copy(p.pos) });
+      return;
+    }
+    let best = -1;
+    let bestD = Infinity;
+    this.boxes.forEach((b, i) => {
+      if (b.holder) return;
+      const t = b.body.translation();
+      const half = b.def.size / 2;
+      const dx = t.x - p.pos.x;
+      const dz = t.z - p.pos.z;
+      const reach = RADIUS + half + GRAB_REACH;
+      const bottom = t.y - half;
+      const d = dx * dx + dz * dz;
+      if (d > reach * reach || bottom < p.pos.y - 0.6 || bottom > p.pos.y + 0.8) return;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best < 0) {
+      this.events.push({ type: 'grabDeny', at: copy(p.pos) });
+      return;
+    }
+    this.takeBox(best, 'player');
+  }
+
+  /** Makes a box kinematic and attaches it to a carrier (an echo may take it from the player). */
+  private takeBox(i: number, by: 'player' | EchoState): void {
+    const b = this.boxes[i]!;
+    if (b.holder === 'player') this.player.held = -1;
+    else if (b.holder) b.holder.held = -1;
+    if (!b.holder) b.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    b.holder = by;
+    if (by === 'player') this.player.held = i;
+    else by.held = i;
+    const t = b.body.translation();
+    this.events.push({ type: 'grab', index: i, at: { x: t.x, y: t.y, z: t.z } });
+  }
+
+  /**
+   * Sets a carried box down in front of its carrier, at their feet.
+   * The live player is refused when the spot is blocked; an echo always drops (`force`), because
+   * an echo must do exactly what it recorded.
+   * @return {boolean} true when dropped.
+   */
+  private dropBox(i: number, at: Vec3, face: Face, force: boolean): boolean {
+    const b = this.boxes[i]!;
+    const half = b.def.size / 2;
+    const off = RADIUS + half + 0.12;
+    const pos = { x: at.x + face.x * off, y: at.y + half + 0.02, z: at.z + face.z * off };
+    if (!force) {
+      const shape = new RAPIER.Cuboid(half - 0.04, half - 0.04, half - 0.04);
+      const hit = this.world.intersectionWithShape(
+        pos,
+        { x: 0, y: 0, z: 0, w: 1 },
+        shape,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        undefined,
+        b.body,
+        (c: Collider) => {
+          const e = this.echoByCollider.get(c.handle);
+          return e === undefined || e.solid;
+        },
+      );
+      if (hit) return false;
+    }
+    if (b.holder === 'player') this.player.held = -1;
+    else if (b.holder) b.holder.held = -1;
+    b.holder = null;
+    b.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    b.body.setTranslation(pos, true);
+    b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.events.push({ type: 'drop', index: i, at: pos });
+    return true;
+  }
+
+  /** Carried boxes ride overhead; their motion is published so you can stand on an echo's crate. */
+  private updateCarried(): void {
+    for (const b of this.boxes) {
+      if (!b.holder) continue;
+      const a = b.holder === 'player' ? this.player.pos : b.holder.pose;
+      const next = { x: a.x, y: a.y + ACTOR_HEIGHT + CARRY_GAP + b.def.size / 2, z: a.z };
+      const prev = b.body.translation();
+      b.body.setNextKinematicTranslation(next);
+      this.kinematicDelta.set(b.body.handle, { x: next.x - prev.x, y: next.y - prev.y, z: next.z - prev.z });
+    }
+  }
 
   private updatePlayer(input: InputFrame): void {
     const p = this.player;
@@ -793,19 +930,20 @@ export class Sim {
     this.teleport(p);
     p.body.setNextKinematicTranslation({ x: p.pos.x, y: p.pos.y + CENTER_OFFSET, z: p.pos.z });
 
+    if (len > 0.1) p.face = snapFace(input.moveX, input.moveZ);
     // Facing follows intent. atan2 only feeds visuals, never physics, so it cannot break replay.
     if (len > 0.1) p.yaw = lerpAngle(p.yaw, Math.atan2(-input.moveX, -input.moveZ), 0.25);
   }
 
   private addEcho(track: EchoTrack): void {
-    const pose: ActorPose = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, grounded: true };
+    const pose: ActorPose = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, grounded: true, held: -1 };
     track.sample(0, pose);
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pose.x, pose.y + CENTER_OFFSET, pose.z),
     );
     // A flat-topped cylinder (not a capsule) so the echo is a dependable stepping stone.
     const collider = this.world.createCollider(RAPIER.ColliderDesc.cylinder(CENTER_OFFSET, RADIUS), body);
-    const e: EchoState = { track, body, collider, pose, solid: false };
+    const e: EchoState = { track, body, collider, pose, solid: false, held: -1 };
     this.echoes.push(e);
     this.echoByCollider.set(collider.handle, e);
   }
@@ -819,6 +957,7 @@ export class Sim {
       yaw: p.yaw,
       speed: Math.hypot(p.vel.x, p.vel.z),
       grounded: p.grounded,
+      held: p.held,
     };
   }
 
@@ -840,9 +979,9 @@ export class Sim {
       epoch: this.epoch,
       player: { ...this.playerPose(), vy: p.vel.y },
       echoes,
-      boxes: this.boxes.map((b) => {
+      boxes: this.boxes.map((b): BoxView => {
         const t = b.body.translation();
-        return { x: t.x, y: t.y, z: t.z };
+        return { x: t.x, y: t.y, z: t.z, held: b.holder !== null };
       }),
       doors: this.doors.map((d) => ({ y: d.body.translation().y, open: d.open })),
       platforms: this.platforms.map((pl) => ({ x: pl.pos.x, y: pl.pos.y, z: pl.pos.z })),
@@ -874,6 +1013,39 @@ export class Sim {
   dispose(): void {
     this.world.free();
   }
+}
+
+/**
+ * The 8-way facing nearest to a move direction, unit length.
+ * Why snap: drops land on a predictable spot (a crate lines up with a plate), and the result
+ * comes from comparisons only, so it is identical in every JS engine.
+ */
+function snapFace(x: number, z: number): Face {
+  const ax = Math.abs(x);
+  const az = Math.abs(z);
+  const D = Math.SQRT1_2;
+  // tan(22.5°) ≈ 0.4142: within that of an axis, face along the axis; otherwise diagonal.
+  if (az > ax * 2.4142) return { x: 0, z: Math.sign(z) };
+  if (ax > az * 2.4142) return { x: Math.sign(x), z: 0 };
+  return { x: Math.sign(x) * D, z: Math.sign(z) * D };
+}
+
+/** Facing at spawn from the level's spawn yaw (multiples of 45°; no trig, see snapFace). */
+function spawnFace(yaw: number): Face {
+  const k = (((Math.round(yaw / (Math.PI / 4)) % 8) + 8) % 8) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  const D = Math.SQRT1_2;
+  // yaw 0 faces -z; positive yaw turns toward -x (matches atan2(-x, -z) in updatePlayer).
+  const table: Face[] = [
+    { x: 0, z: -1 },
+    { x: -D, z: -D },
+    { x: -1, z: 0 },
+    { x: -D, z: D },
+    { x: 0, z: 1 },
+    { x: D, z: D },
+    { x: 1, z: 0 },
+    { x: D, z: -D },
+  ];
+  return table[k]!;
 }
 
 /** True when a weight's foot point rests on the plate. */

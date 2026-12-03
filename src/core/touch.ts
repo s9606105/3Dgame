@@ -17,6 +17,7 @@ export class TouchControls {
   moveX = 0;
   moveY = 0;
   jump = false;
+  grab = false;
   orbitX = 0;
   orbitY = 0;
   private stickId: number | null = null;
@@ -41,6 +42,7 @@ export class TouchControls {
     const buttons = el('div', 'touch-buttons');
     buttons.append(
       this.button('跳', 'btn-jump', () => (this.jump = true), () => (this.jump = false)),
+      this.button('拿', 'btn-grab', () => (this.grab = true), () => (this.grab = false)),
       this.button('錄', 'btn-rec', () => this.push('record')),
       this.button('回溯', 'btn-rewind', () => this.push('rewind')),
       this.button('刪除', 'btn-del', () => this.push('deleteEcho')),

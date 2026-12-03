@@ -21,7 +21,8 @@ import type { ActorPose, InputFrame } from './types';
 export type ReplayAction = 'record' | 'rewind' | 'deleteEcho';
 const ACTIONS: readonly ReplayAction[] = ['record', 'rewind', 'deleteEcho'];
 
-const VERSION = 1;
+/** v2 adds the grab button as bit 1 of the button byte; v1 links (jump only) still decode. */
+const VERSION = 2;
 /** 20 minutes at 60 Hz: far beyond any real clear, small enough to replay in well under a second or two. */
 export const MAX_FRAMES = 60 * 60 * 20;
 const MAX_ACTIONS = 4000;
@@ -34,6 +35,7 @@ export interface InputLog {
   /** Per tick: quantised x, z in [-127, 127]. */
   mx: Int8Array;
   mz: Int8Array;
+  /** Per tick button bits: 1 = jump, 2 = grab. */
   jump: Uint8Array;
   length: number;
   /** Actions applied before the step at frame index `at`. */
@@ -72,10 +74,10 @@ export class InputRecorder {
       if (this.n === this.mx.length) this.grow();
       this.mx[this.n] = x;
       this.mz[this.n] = z;
-      this.jump[this.n] = f.jump ? 1 : 0;
+      this.jump[this.n] = (f.jump ? 1 : 0) | (f.grab ? 2 : 0);
       this.n++;
     }
-    return { moveX: x / 127, moveZ: z / 127, jump: f.jump };
+    return { moveX: x / 127, moveZ: z / 127, jump: f.jump, grab: f.grab === true };
   }
 
   action(a: ReplayAction): void {
@@ -133,7 +135,8 @@ export class ReplayDriver {
       applyAction(sim, L.actions[this.ai]!.action);
       this.ai++;
     }
-    sim.step({ moveX: L.mx[this.i]! / 127, moveZ: L.mz[this.i]! / 127, jump: L.jump[this.i] === 1 });
+    const b = L.jump[this.i]!;
+    sim.step({ moveX: L.mx[this.i]! / 127, moveZ: L.mz[this.i]! / 127, jump: (b & 1) === 1, grab: (b & 2) === 2 });
     this.i++;
     return true;
   }
@@ -250,7 +253,9 @@ function pack(log: InputLog): Uint8Array {
 
 function unpack(bytes: Uint8Array): InputLog {
   const r = new Reader(bytes);
-  if (r.byte() !== VERSION) throw new Error('replay: unknown version');
+  const version = r.byte();
+  if (version !== 1 && version !== VERSION) throw new Error('replay: unknown version');
+  const maxButtons = version === 1 ? 1 : 3;
   const idLen = r.byte();
   const id = new Uint8Array(idLen);
   for (let k = 0; k < idLen; k++) id[k] = r.byte();
@@ -278,7 +283,7 @@ function unpack(bytes: Uint8Array): InputLog {
     const x = r.int8();
     const z = r.int8();
     const j = r.byte();
-    if (x < -127 || z < -127 || j > 1) throw new Error('replay: bad frame');
+    if (x < -127 || z < -127 || j > maxButtons) throw new Error('replay: bad frame');
     mx.fill(x, i, i + run);
     mz.fill(z, i, i + run);
     jump.fill(j, i, i + run);

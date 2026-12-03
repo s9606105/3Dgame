@@ -267,11 +267,16 @@ try {
   await page.goto(url('level=2&autostart'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.waitForTimeout(500);
+  // Each K reloads the level; a press that lands while the previous reload is still running is
+  // ignored (loadLevel guards on `loading`), so wait it out — CI's software GPU loads slowly.
+  const idle = () => page.waitForFunction(() => !window.__echo.game.loading && window.__echo.game.debugState().phase === 'playing', null, { timeout: 30000 });
   for (let i = 0; i < 3; i++) {
+    await idle();
     await page.keyboard.press('KeyK');
     await page.waitForTimeout(400);
   }
-  await page.waitForSelector('#solution-btn:not([hidden])', { timeout: 10000 });
+  await idle();
+  await page.waitForSelector('#solution-btn:not([hidden])', { timeout: 30000 });
   await page.click('#solution-btn');
   await page.waitForFunction(() => window.__echo.game.debugState().watching, null, { timeout: 10000 });
   await page.waitForTimeout(2500);

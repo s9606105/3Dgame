@@ -12,6 +12,7 @@ export type Sfx =
   | 'bounce'
   | 'fanOn'
   | 'teleport'
+  | 'crumble'
   | 'fanOff'
   | 'land'
   | 'recordStart'
@@ -100,6 +101,10 @@ export class Audio {
       case 'teleport':
         this.tone('sine', 300, 1800, t, 0.25, 0.14);
         this.tone('triangle', 1800, 600, t + 0.2, 0.3, 0.08);
+        break;
+      case 'crumble':
+        this.thump(t, 0.18, 0.12);
+        this.sweep(t + 0.05, 900, 200, 0.35, 0.06);
         break;
       case 'fanOff':
         this.sweep(t, 2000, 300, 0.6, 0.1);

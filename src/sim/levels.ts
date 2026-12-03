@@ -9,6 +9,7 @@
 
 import type { Vec3 } from './types';
 
+
 export type BlockStyle = 'ground' | 'stone' | 'ledge';
 
 export interface BlockDef {
@@ -26,6 +27,8 @@ export interface PlateDef {
   link: number;
   /** A switch: each new press flips it on or off, instead of being on only while weighted. */
   toggle?: boolean;
+  /** A timer plate: stays on for this many seconds after the weight leaves. */
+  timer?: number;
 }
 
 export interface DoorDef {
@@ -73,6 +76,8 @@ export interface FanDef {
   /** Blows only while ALL of these plates are pressed; empty = always on. */
   plates: number[];
   link: number;
+  /** Reverse the logic: blows until the plates are pressed. */
+  invert?: boolean;
 }
 
 export interface PortalDef {
@@ -82,6 +87,25 @@ export interface PortalDef {
   half: { x: number; z: number };
   /** Works only while ALL of these plates are pressed; empty = always on. */
   plates: number[];
+  link: number;
+}
+
+export interface CrumbleDef {
+  /** Centre and full size of a stone tile that falls a moment after anything stands on it. */
+  center: Vec3;
+  size: Vec3;
+}
+
+export interface ConveyorDef {
+  /** Centre and full size of the belt; its top is walkable. */
+  center: Vec3;
+  size: Vec3;
+  /** Surface speed in m/s while running. */
+  vel: { x: number; z: number };
+  /** Runs only while ALL of these plates are pressed; empty = always running. */
+  plates: number[];
+  /** Reversed: runs unless the plates are pressed. */
+  invert?: boolean;
   link: number;
 }
 
@@ -105,6 +129,8 @@ export interface LevelDef {
   pads: PadDef[];
   fans: FanDef[];
   portals: PortalDef[];
+  crumbles: CrumbleDef[];
+  conveyors: ConveyorDef[];
 }
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
@@ -118,9 +144,11 @@ function ground(x0: number, x1: number, z0: number, z1: number, top = 0, depth =
   };
 }
 
-export const ISLAND_NAMES = ['', '第一座島 · 微風草原', '第二座島 · 雲上石階', '第三座島 · 風之遺跡', '第四座島 · 星門群島', '第五座島 · 機關迴廊'];
+export const ISLAND_NAMES = ['', '第一座島 · 微風草原', '第二座島 · 雲上石階', '第三座島 · 風之遺跡', '第四座島 · 星門群島', '第五座島 · 機關迴廊', '第六座島 · 碎石小徑', '第七座島 · 齒輪工坊', '第八座島 · 時鐘塔', '第九座島 · 交會之地', '第十座島 · 回聲之心'];
 
-type RawLevel = Omit<LevelDef, 'island' | 'pads' | 'fans' | 'portals' | 'boxes' | 'platforms'> & {
+type RawLevel = Omit<LevelDef, 'island' | 'pads' | 'fans' | 'portals' | 'boxes' | 'platforms' | 'crumbles' | 'conveyors'> & {
+  crumbles?: CrumbleDef[];
+  conveyors?: ConveyorDef[];
   pads?: PadDef[];
   fans?: FanDef[];
   portals?: PortalDef[];
@@ -136,6 +164,8 @@ const island = (n: number, levels: RawLevel[]): LevelDef[] =>
     portals: l.portals ?? [],
     boxes: l.boxes ?? [],
     platforms: l.platforms ?? [],
+    crumbles: l.crumbles ?? [],
+    conveyors: l.conveyors ?? [],
   }));
 
 const ISLAND_1: RawLevel[] = [
@@ -626,4 +656,479 @@ const ISLAND_5: RawLevel[] = [
   },
 ];
 
-export const LEVELS: LevelDef[] = [...island(1, ISLAND_1), ...island(2, ISLAND_2), ...island(3, ISLAND_3), ...island(4, ISLAND_4), ...island(5, ISLAND_5)];
+/** A row of n crumbling tiles starting at the edge `from`, stepping along -z (or -x). */
+function tiles(axis: 'z' | 'x', across: number, from: number, n: number): CrumbleDef[] {
+  return Array.from({ length: n }, (_, k) => {
+    const along = from - 0.8 - k * 1.6;
+    return axis === 'z'
+      ? { center: v(across, -0.3, along), size: v(2.4, 0.6, 1.5) }
+      : { center: v(along, -0.3, across), size: v(1.5, 0.6, 2.4) };
+  });
+}
+
+const ISLAND_6: RawLevel[] = [
+  {
+    id: '6-1',
+    name: '碎石',
+    hint: '黃色的碎石踩上去一下就會掉落，別停下來。對岸的門要有人踩住壓力板。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -21),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-5, 5, -24, -15.5)],
+    plates: [{ pos: v(3.5, 0, 4), half: PAD, link: 0 }],
+    doors: [{ center: v(0, 1.3, -18), size: v(10, 2.6, 0.4), plates: [0], link: 0 }],
+    crumbles: tiles('z', 0, -6, 6),
+  },
+  {
+    id: '6-2',
+    name: '先走的人',
+    hint: '回聲走過的碎石一樣會掉。讓它走左邊的碎石路去踩壓力板，你走右邊的橋。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(4, 0, -26),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-9, 7, -6, 6), ground(-9, -5, -21, -15.5), ground(2.5, 5.5, -16, -6), ground(1, 7, -30, -16)],
+    plates: [{ pos: v(-7, 0, -18.5), half: PAD, link: 1 }],
+    doors: [{ center: v(4, 1.3, -11), size: v(3, 2.6, 0.4), plates: [0], link: 1 }],
+    crumbles: tiles('z', -7, -6, 6),
+  },
+  {
+    id: '6-3',
+    name: '單程票',
+    hint: '西邊小島的壓力板控制風扇。碎石路只能走一次，去了就回不來。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(3, 7, -14),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-6, 6, -10, 6), ground(-21, -15.5, -3, 3), ground(-6, 6, -18, -10, 7, 9, 'stone')],
+    plates: [{ pos: v(-18, 0, 0), half: PAD, link: 3 }],
+    fans: [{ pos: v(3, 0, -9.1), half: { x: 0.9, z: 0.9 }, height: 7.5, plates: [0], link: 3 }],
+    doors: [],
+    crumbles: tiles('x', 0, -6, 6),
+  },
+  {
+    id: '6-4',
+    name: '兩條路',
+    hint: '對岸的矮崖要踩著回聲上去。可是碎石只能走一次……還好有兩排。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 2.4, -28),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 6), ground(-5, 5, -24, -15.5), ground(-5, 5, -32, -24, 2.4, 4.4, 'stone')],
+    plates: [],
+    doors: [],
+    crumbles: [...tiles('z', -2, -6, 6), ...tiles('z', 2, -6, 6)],
+  },
+  {
+    id: '6-5',
+    name: '碎石合奏',
+    hint: '一個回聲走西邊的碎石去開門，一個回聲走北邊的碎石到崖下當台階。北邊有兩排，留一排給自己。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(0, 2.4, -30),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [
+      ground(-6, 6, -6, 6),
+      ground(-21, -15.5, -3, 3),
+      ground(-6, 6, -26, -15.5),
+      ground(-6, 6, -34, -26, 2.4, 4.4, 'stone'),
+    ],
+    plates: [{ pos: v(-18, 0, 0), half: PAD, link: 1 }],
+    doors: [{ center: v(0, 1.3, -18.5), size: v(12, 2.6, 0.4), plates: [0], link: 1 }],
+    crumbles: [...tiles('x', 0, -6, 6), ...tiles('z', -2.5, -6, 6), ...tiles('z', 2.5, -6, 6)],
+  },
+];
+
+/** Belt helper: spans [x0,x1] × [z0,z1] with its top at y = 0. */
+function belt(x0: number, x1: number, z0: number, z1: number, vel: { x: number; z: number }, plates: number[], link: number, invert = false): ConveyorDef {
+  return { center: v((x0 + x1) / 2, -0.25, (z0 + z1) / 2), size: v(x1 - x0, 0.5, z1 - z0), vel, plates, link, invert };
+}
+
+const ISLAND_7: RawLevel[] = [
+  {
+    id: '7-1',
+    name: '逆行輸送帶',
+    hint: '輸送帶往回跑，比你走得還快。壓力板可以讓它停下來。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -22),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-5, 5, -26, -18)],
+    plates: [{ pos: v(3.5, 0, 4), half: PAD, link: 0 }],
+    doors: [],
+    conveyors: [belt(-1.5, 1.5, -18, -6, { x: 0, z: 7 }, [0], 0, true)],
+  },
+  {
+    id: '7-2',
+    name: '單行道',
+    hint: '輸送帶會把人送到東邊的小島，可是回不來。門在這一邊。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -15),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-1.5, 1.5, -12, -6), ground(-5, 5, -18, -12), ground(15, 21, -1, 5)],
+    plates: [{ pos: v(18, 0, 2), half: PAD, link: 2 }],
+    doors: [{ center: v(0, 1.3, -9), size: v(3, 2.6, 0.4), plates: [0], link: 2 }],
+    conveyors: [belt(5, 15, 0.5, 3.5, { x: 6, z: 0 }, [], 2)],
+  },
+  {
+    id: '7-3',
+    name: '停機開關',
+    hint: '圓形開關讓輸送帶停下，你自己就能走過去。對岸的門還要有人守著壓力板。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(0, 0, -22),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 6), ground(-5, 5, -25, -16)],
+    plates: [
+      { pos: v(3.2, 0, 1), half: PAD, link: 2, toggle: true },
+      { pos: v(-3.2, 0, 1), half: PAD, link: 0 },
+    ],
+    doors: [{ center: v(0, 1.3, -19), size: v(10, 2.6, 0.4), plates: [1], link: 0 }],
+    conveyors: [belt(-1.5, 1.5, -16, -6, { x: 0, z: 7 }, [0], 2, true)],
+  },
+  {
+    id: '7-4',
+    name: '風之工坊',
+    hint: '一個回聲讓輸送帶停下，一個回聲過去踩住風扇的壓力板。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(3, 7, -30),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-6, 6, -26, -18), ground(-6, 6, -34, -26, 7, 9, 'stone')],
+    plates: [
+      { pos: v(3.5, 0, 4), half: PAD, link: 0 },
+      { pos: v(-4, 0, -22), half: PAD, link: 3 },
+    ],
+    doors: [],
+    conveyors: [belt(-1.5, 1.5, -18, -6, { x: 0, z: 7 }, [0], 0, true)],
+    fans: [{ pos: v(3, 0, -25.1), half: { x: 0.9, z: 0.9 }, height: 7.5, plates: [1], link: 3 }],
+  },
+  {
+    id: '7-5',
+    name: '工坊終章',
+    hint: '輸送帶、星門、碎石、門。兩個回聲：一個停下輸送帶，一個穿過星門去開門。碎石留給自己走。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -37),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-5, 5, -24, -18), ground(16, 24, -25, -17), ground(-5, 5, -40, -32)],
+    plates: [
+      { pos: v(3.5, 0, 4), half: PAD, link: 0 },
+      { pos: v(20, 0, -23), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(0, 1.3, -34), size: v(10, 2.6, 0.4), plates: [1], link: 1 }],
+    conveyors: [belt(-1.5, 1.5, -18, -6, { x: 0, z: 7 }, [0], 0, true)],
+    portals: [{ a: v(-3, 0, -21), b: v(20, 0, -19), half: GATE, plates: [], link: 3 }],
+    crumbles: tiles('z', 0, -24, 5),
+  },
+];
+
+const FAN = { x: 0.9, z: 0.9 };
+
+const ISLAND_8: RawLevel[] = [
+  {
+    id: '8-1',
+    name: '計時板',
+    hint: '有光環的是計時壓力板：離開後還會亮幾秒，光環縮完才關。一個人跑不到門口。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -17),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-1.5, 1.5, -14, -6), ground(-5, 5, -20, -14)],
+    plates: [{ pos: v(-3.5, 0, 4), half: PAD, link: 0, timer: 2 }],
+    doors: [{ center: v(0, 1.3, -12), size: v(3, 2.6, 0.4), plates: [0], link: 0 }],
+  },
+  {
+    id: '8-2',
+    name: '一人兩役',
+    hint: '計時板讓回聲不必一直站著。踩一下，趁門還開著，去做第二件事。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -23),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-6, 6, -6, 7), ground(-1.5, 1.5, -20, -6), ground(-5, 5, -26, -20)],
+    plates: [
+      { pos: v(-4, 0, 4), half: PAD, link: 0, timer: 2 },
+      { pos: v(4, 0, -3), half: PAD, link: 1 },
+    ],
+    doors: [
+      { center: v(0, 1.3, -11), size: v(3, 2.6, 0.4), plates: [0], link: 0 },
+      { center: v(0, 1.3, -17), size: v(3, 2.6, 0.4), plates: [1], link: 1 },
+    ],
+  },
+  {
+    id: '8-3',
+    name: '計時風扇',
+    hint: '計時板讓風扇多轉幾秒，夠你飛上去。高台上的門，還要有人站在另一塊壓力板上。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(3, 7, -16),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-7, 7, -10, 6), ground(-7, 7, -18, -10, 7, 9, 'stone')],
+    plates: [
+      { pos: v(-5, 0, 3), half: PAD, link: 0, timer: 5 },
+      { pos: v(5, 0, 3), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(0, 8.3, -13), size: v(14, 2.6, 0.4), plates: [1], link: 1 }],
+    fans: [{ pos: v(3, 0, -9.1), half: FAN, height: 7.5, plates: [0], link: 0 }],
+  },
+  {
+    id: '8-4',
+    name: '三重計時',
+    hint: '三道門，一個回聲。兩道門跟著計時板，最後一道要一直踩著。讓它依序踩過三塊板。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -29),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-6, 6, -6, 7), ground(-1.5, 1.5, -26, -6), ground(-5, 5, -32, -26)],
+    plates: [
+      { pos: v(-4, 0, 4), half: PAD, link: 0, timer: 2 },
+      { pos: v(4, 0, 4), half: PAD, link: 1, timer: 2 },
+      { pos: v(4, 0, -3), half: PAD, link: 2 },
+    ],
+    doors: [
+      { center: v(0, 1.3, -10), size: v(3, 2.6, 0.4), plates: [0], link: 0 },
+      { center: v(0, 1.3, -16), size: v(3, 2.6, 0.4), plates: [1], link: 1 },
+      { center: v(0, 1.3, -22), size: v(3, 2.6, 0.4), plates: [2], link: 2 },
+    ],
+  },
+  {
+    id: '8-5',
+    name: '時鐘塔頂',
+    hint: '風扇跟著計時板，塔頂的門要兩塊壓力板同時有人。兩個回聲，一個要做兩件事。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(3, 7, -16),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-7, 7, -10, 6), ground(-7, 7, -18, -10, 7, 9, 'stone')],
+    plates: [
+      { pos: v(-5, 0, 3), half: PAD, link: 0, timer: 4 },
+      { pos: v(5, 0, 3), half: PAD, link: 1 },
+      { pos: v(-5, 0, -4), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(0, 8.3, -13), size: v(14, 2.6, 0.4), plates: [1, 2], link: 1 }],
+    fans: [{ pos: v(3, 0, -9.1), half: FAN, height: 7.5, plates: [0], link: 0 }],
+  },
+];
+
+const ISLAND_9: RawLevel[] = [
+  {
+    id: '9-1',
+    name: '迂迴',
+    hint: '碎石路通往壓力板，輸送帶通往門。開關能讓輸送帶停下。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(20, 0, 0),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-5, 5, -22, -15.5), ground(15, 23, -6, 6)],
+    plates: [
+      { pos: v(0, 0, -19), half: PAD, link: 1 },
+      { pos: v(-3, 0, 4), half: PAD, link: 2, toggle: true },
+    ],
+    doors: [{ center: v(17, 1.3, 0), size: v(0.4, 2.6, 12), plates: [0], link: 1 }],
+    conveyors: [belt(5, 15, 0.5, 3.5, { x: -7, z: 0 }, [1], 2, true)],
+    crumbles: tiles('z', 0, -6, 6),
+  },
+  {
+    id: '9-2',
+    name: '塔頂星門',
+    hint: '風扇送你上高台，高台上的星門通往終點。點亮星門的壓力板，在碎石路的另一頭。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(25, 0, -3),
+    maxEchoes: 2,
+    echoSeconds: 8,
+    blocks: [ground(-7, 7, -10, 6), ground(-7, 7, -18, -10, 7, 9, 'stone'), ground(-20, -15, -3, 3), ground(20, 30, -6, 5)],
+    plates: [
+      { pos: v(-5, 0, 3), half: PAD, link: 0 },
+      { pos: v(-17.5, 0, 0), half: PAD, link: 3 },
+    ],
+    doors: [],
+    fans: [{ pos: v(3, 0, -9.1), half: FAN, height: 7.5, plates: [0], link: 0 }],
+    portals: [{ a: v(0, 7, -15), b: v(25, 0, 2), half: GATE, plates: [1], link: 3 }],
+    crumbles: tiles('x', 0, -7, 5),
+  },
+  {
+    id: '9-3',
+    name: '反向的風',
+    hint: '這台風扇是反的：壓力板被踩住時它就停。高台上的門卻要壓力板被踩住才開。先後順序很重要。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(3, 7, -17),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-6, 6, -10, 6), ground(-6, 6, -20, -10, 7, 9, 'stone')],
+    plates: [{ pos: v(-4, 0, 3), half: PAD, link: 2 }],
+    doors: [{ center: v(0, 8.3, -14), size: v(12, 2.6, 0.4), plates: [0], link: 2 }],
+    fans: [{ pos: v(3, 0, -9.1), half: FAN, height: 7.5, plates: [0], link: 2, invert: true }],
+  },
+  {
+    id: '9-4',
+    name: '三人行',
+    hint: '浮橋、星門、門，各需要一個人守著。三個回聲，加上你，四個人一起過關。',
+    spawn: v(0, 0, 0),
+    spawnYaw: 0,
+    goal: v(20, 0, -31),
+    maxEchoes: 3,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 11), ground(-5, 5, -24, -16), ground(15, 25, -34, -16)],
+    plates: [
+      { pos: v(0, 0, 9), half: PAD, link: 2 },
+      { pos: v(3, 0, -20), half: PAD, link: 3 },
+      { pos: v(-3.5, 0, 5), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(20, 1.3, -26), size: v(10, 2.6, 0.4), plates: [2], link: 1 }],
+    platforms: [
+      { from: v(0, -0.25, -7.6), to: v(0, -0.25, -14.4), size: v(3, 0.5, 3), speed: 2.4, plates: [0], link: 2 },
+    ],
+    portals: [{ a: v(-3, 0, -21), b: v(20, 0, -19.5), half: GATE, plates: [1], link: 3 }],
+  },
+  {
+    id: '9-5',
+    name: '交會',
+    hint: '輸送帶、碎石、風扇。一個回聲停下輸送帶，一個回聲走碎石去點亮風扇。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(3, 7, -30),
+    maxEchoes: 2,
+    echoSeconds: 10,
+    blocks: [ground(-5, 5, -6, 7), ground(-6, 6, -26, -18), ground(-6, 6, -34, -26, 7, 9, 'stone'), ground(-18, -12.3, -25, -19)],
+    plates: [
+      { pos: v(3.5, 0, 4), half: PAD, link: 0 },
+      { pos: v(-14.5, 0, -22), half: PAD, link: 3 },
+    ],
+    doors: [],
+    conveyors: [belt(-1.5, 1.5, -18, -6, { x: 0, z: 7 }, [0], 0, true)],
+    fans: [{ pos: v(3, 0, -25.1), half: FAN, height: 7.5, plates: [1], link: 3 }],
+    crumbles: tiles('x', -22, -6, 4),
+  },
+];
+
+const ISLAND_10: RawLevel[] = [
+  {
+    id: '10-1',
+    name: '一秒星門',
+    hint: '星門只亮一秒，自己踩完跑不過去。讓回聲替你點亮它，再去守住對岸的門。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(20, 0, -5),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-6, 6, -6, 7), ground(15, 25, -8, 5)],
+    plates: [
+      { pos: v(-4, 0, 4), half: PAD, link: 0, timer: 1 },
+      { pos: v(4, 0, 4), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(20, 1.3, -2.5), size: v(10, 2.6, 0.4), plates: [1], link: 1 }],
+    portals: [{ a: v(0, 0, -3), b: v(20, 0, 2), half: GATE, plates: [0], link: 0 }],
+  },
+  {
+    id: '10-2',
+    name: '碎石風塔',
+    hint: '風扇跟著計時板，你自己踩、自己飛。塔頂的門，要有人走過碎石去守。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(3, 7, -16),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-7, 7, -10, 6), ground(-7, 7, -18, -10, 7, 9, 'stone'), ground(-20, -15, -3, 3)],
+    plates: [
+      { pos: v(-5, 0, 3), half: PAD, link: 0, timer: 5 },
+      { pos: v(-17.5, 0, 0), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(0, 8.3, -13), size: v(14, 2.6, 0.4), plates: [1], link: 1 }],
+    fans: [{ pos: v(3, 0, -9.1), half: FAN, height: 7.5, plates: [0], link: 0 }],
+    crumbles: tiles('x', 0, -7, 5),
+  },
+  {
+    id: '10-3',
+    name: '停三秒',
+    hint: '計時板讓輸送帶停三秒，自己踩完跑過去來不及。你先到輸送帶前面等著。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(0, 0, -24),
+    maxEchoes: 1,
+    echoSeconds: 8,
+    blocks: [ground(-5, 5, -6, 7), ground(-6, 6, -27, -18)],
+    plates: [
+      { pos: v(3.5, 0, 4), half: PAD, link: 0, timer: 3 },
+      { pos: v(-3.5, 0, 4), half: PAD, link: 1 },
+    ],
+    doors: [{ center: v(0, 1.3, -21), size: v(12, 2.6, 0.4), plates: [1], link: 1 }],
+    conveyors: [belt(-1.5, 1.5, -18, -6, { x: 0, z: 7 }, [0], 0, true)],
+  },
+  {
+    id: '10-4',
+    name: '時間差',
+    hint: '風扇在壓力板被踩住時就停，塔頂第一道門卻要它被踩住。第二道門跟著計時板。一個回聲，三個時機。',
+    spawn: v(0, 0, 3),
+    spawnYaw: 0,
+    goal: v(3, 7, -22),
+    maxEchoes: 1,
+    echoSeconds: 10,
+    blocks: [ground(-6, 6, -10, 6), ground(-6, 6, -25, -10, 7, 9, 'stone')],
+    plates: [
+      { pos: v(-4, 0, 3), half: PAD, link: 2 },
+      { pos: v(4, 0, 3), half: PAD, link: 1, timer: 2 },
+    ],
+    doors: [
+      { center: v(0, 8.3, -13), size: v(12, 2.6, 0.4), plates: [0], link: 2 },
+      { center: v(0, 8.3, -18), size: v(12, 2.6, 0.4), plates: [1], link: 1 },
+    ],
+    fans: [{ pos: v(3, 0, -9.1), half: FAN, height: 7.5, plates: [0], link: 2, invert: true }],
+  },
+  {
+    id: '10-5',
+    name: '回聲之心',
+    hint: '開關停下輸送帶，碎石那頭的壓力板點亮風扇，塔頂的星門只跟著計時板亮兩秒。兩個回聲，把學過的都用上。',
+    spawn: v(0, 0, 4),
+    spawnYaw: 0,
+    goal: v(25, 0, -23),
+    maxEchoes: 2,
+    echoSeconds: 10,
+    blocks: [
+      ground(-5, 5, -6, 7),
+      ground(-6, 6, -26, -18),
+      ground(-6, 6, -34, -26, 7, 9, 'stone'),
+      ground(-18, -12.3, -25, -19),
+      ground(20, 30, -26, -14),
+    ],
+    plates: [
+      { pos: v(3.5, 0, 4), half: PAD, link: 0, toggle: true },
+      { pos: v(-14.5, 0, -22), half: PAD, link: 3 },
+      { pos: v(4.5, 0, -20), half: PAD, link: 1, timer: 2 },
+    ],
+    doors: [],
+    conveyors: [belt(-1.5, 1.5, -18, -6, { x: 0, z: 7 }, [0], 0, true)],
+    fans: [{ pos: v(3, 0, -25.1), half: FAN, height: 7.5, plates: [1], link: 3 }],
+    portals: [{ a: v(0, 7, -31), b: v(25, 0, -17), half: GATE, plates: [2], link: 1 }],
+    crumbles: tiles('x', -22, -6, 4),
+  },
+];
+
+export const LEVELS: LevelDef[] = [
+  ...island(1, ISLAND_1), ...island(2, ISLAND_2), ...island(3, ISLAND_3), ...island(4, ISLAND_4), ...island(5, ISLAND_5),
+  ...island(6, ISLAND_6),
+  ...island(7, ISLAND_7),
+  ...island(8, ISLAND_8),
+  ...island(9, ISLAND_9),
+  ...island(10, ISLAND_10),
+];

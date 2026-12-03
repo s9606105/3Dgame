@@ -27,6 +27,7 @@ export type SimEventType =
   | 'bounce'
   | 'fanOn'
   | 'teleport'
+  | 'crumble'
   | 'fanOff'
   | 'land'
   | 'platePress'
@@ -84,10 +85,16 @@ export interface Snapshot {
   doors: { y: number; open: number }[];
   platforms: BodyView[];
   plates: boolean[];
+  /** Per plate: remaining fraction of a timer plate's countdown (0 when idle or weighted). */
+  plateTimers: number[];
   /** Per fan: blowing this tick. */
   fans: boolean[];
   /** Per portal pair: working this tick. */
   portals: boolean[];
+  /** Per crumbling tile: 0 intact, (0,1) shaking, then its drop in metres as a negative y offset. */
+  crumbles: { shake: number; drop: number }[];
+  /** Per conveyor: running this tick. */
+  conveyors: boolean[];
   recording: { progress: number; secondsLeft: number } | null;
   status: 'playing' | 'complete';
 }

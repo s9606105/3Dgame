@@ -301,6 +301,10 @@ class Game {
           if (at) this.fx.burst(PALETTE.links[this.sim.level.portals[e.index ?? 0]!.link % 4]!, at.x, at.y + 0.6, at.z, 24, 4, 0.8);
           this.rig.kick(0.08);
           break;
+        case 'crumble':
+          this.audio.play('crumble');
+          if (at) this.fx.burst(0xd9b98a, at.x, at.y + 0.3, at.z, 10, 1.6, 0.6);
+          break;
         case 'fanOff':
           this.audio.play('fanOff');
           break;
@@ -485,7 +489,7 @@ async function boot(): Promise<void> {
     const audio = new Audio();
     const progress = Progress.load();
     const levels = new LevelSelect(progress);
-    hud.setTech(`${stage.backend} · v0.5`);
+    hud.setTech(`${stage.backend} · v0.8`);
     hud.setTouch(input.isTouch);
     const game = new Game(stage, input, hud, audio, progress, levels);
 

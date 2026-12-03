@@ -13,6 +13,7 @@ import { initPhysics } from './sim/sim';
 import { LEVELS } from './sim/levels';
 import { CharacterSelect } from './ui/character-select';
 import { Editor } from './ui/editor';
+import { GalleryScreen } from './ui/gallery-screen';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
 import { Progress } from './ui/progress';
@@ -48,9 +49,10 @@ async function boot(): Promise<void> {
     const levels = new LevelSelect(progress);
     const editor = new Editor();
     const characters = new CharacterSelect();
-    hud.setTech(`${stage.backend} · v1.1`);
+    const gallery = new GalleryScreen();
+    hud.setTech(`${stage.backend} · v1.2`);
     hud.setTouch(input.isTouch);
-    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters);
+    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery);
 
     const params = new URLSearchParams(location.search);
     const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
@@ -82,6 +84,13 @@ async function boot(): Promise<void> {
         $('progress-note').textContent = '請手動複製下面的連結保存。';
       }
     });
+    for (const id of ['gallery-btn', 'gallery-hud-btn']) {
+      document.getElementById(id)?.addEventListener('click', () => game.openGallery());
+    }
+    for (const id of ['daily-btn', 'daily-hud-btn']) {
+      document.getElementById(id)?.addEventListener('click', () => game.playDaily());
+    }
+    $('daily-note').textContent = game.dailySummary();
     for (const id of ['character-btn', 'character-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.openCharacters());
     }
@@ -95,6 +104,7 @@ async function boot(): Promise<void> {
     canvas.addEventListener('pointerdown', () => hud.setTouch(input.isTouch));
     if (params.has('autostart')) game.start();
     if (params.has('editor')) game.openEditor();
+    if (params.has('daily')) game.playDaily();
 
     await handleLinks(game, hud, progress);
 

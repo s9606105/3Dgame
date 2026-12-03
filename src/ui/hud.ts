@@ -110,7 +110,9 @@ export class Hud {
     } else {
       this.ring.style.strokeDashoffset = String(RING);
       this.recLabel.textContent =
-        s.echoes.length >= maxEchoes
+        maxEchoes === 0
+          ? '這一關不用回聲'
+          : s.echoes.length >= maxEchoes
           ? this.touch
             ? '回聲已滿：可按「刪除」'
             : '回聲已滿：X 刪除、F 回溯'

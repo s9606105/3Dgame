@@ -42,6 +42,8 @@
 
       <nav id="hud-bar">
         <button id="solution-btn" type="button" hidden aria-label="看這一關的解法">看解法</button>
+        <button id="daily-hud-btn" type="button" aria-label="每日挑戰">每日</button>
+        <button id="gallery-hud-btn" type="button" aria-label="玩家關卡庫">關卡庫</button>
         <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
         <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
         <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
@@ -57,10 +59,13 @@
         <p class="lead">錄下自己的 8 秒，讓過去的你成為現在的你最好的夥伴。</p>
         <div class="actions">
           <button id="start-btn" type="button">開始遊戲</button>
+          <button id="daily-btn" type="button" class="secondary">每日挑戰</button>
           <button id="levels-btn" type="button" class="secondary">選擇關卡</button>
+          <button id="gallery-btn" type="button" class="secondary">玩家關卡庫</button>
           <button id="character-btn" type="button" class="secondary">選擇角色</button>
           <button id="editor-btn" type="button" class="secondary">關卡編輯器</button>
         </div>
+        <p class="note" id="daily-note"></p>
         <ul class="how">
           <li><b>R</b> 開始錄製：世界回到起點，你的動作會被記錄 8 秒。</li>
           <li>錄完後回聲會重播你的動作，可以替你踩住壓力板，或讓你踩著它跳高。</li>
@@ -114,6 +119,21 @@
       </div>
     </section>
 
+    <section id="gallery-screen" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">GALLERY</p>
+        <h2 class="small">玩家關卡庫</h2>
+        <p class="note">大家用關卡編輯器做的關卡。投稿後由版主試玩，通過的關卡會出現在這裡。</p>
+        <p class="note" id="gallery-status"></p>
+        <div id="gallery-list"></div>
+        <div class="actions">
+          <button id="gallery-make" type="button">我也來做一關</button>
+          <a id="gallery-all" class="button-link secondary" target="_blank" rel="noopener">在 GitHub 看全部</a>
+          <button id="gallery-close" type="button" class="secondary">關閉</button>
+        </div>
+      </div>
+    </section>
+
     <section id="character-screen" class="screen sheet" hidden>
       <div class="card wide">
         <p class="kicker">CHARACTERS</p>
@@ -151,6 +171,7 @@
         <button id="ed-clear" type="button" class="ed-btn">重新開始</button>
         <button id="ed-play" type="button" class="ed-btn primary">▶ 試玩</button>
         <button id="ed-share" type="button" class="ed-btn">分享</button>
+        <button id="ed-submit" type="button" class="ed-btn">投稿</button>
       </header>
       <div class="ed-body">
         <aside class="ed-side">

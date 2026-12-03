@@ -8,6 +8,7 @@
  * (best effort: private mode or blocked storage just means no autosave).
  */
 
+import { submitUrl } from '../game/gallery';
 import {
   type CustomLevel,
   type CustomObj,
@@ -139,6 +140,7 @@ export class Editor {
     $('ed-clear').addEventListener('click', () => this.edit(() => (this.lv = emptyLevel())));
     $('ed-play').addEventListener('click', () => this.play());
     $('ed-share').addEventListener('click', () => void this.share());
+    $('ed-submit').addEventListener('click', () => void this.submit());
     $('ed-exit').addEventListener('click', () => {
       this.close();
       this.onExit();
@@ -222,6 +224,17 @@ export class Editor {
     this.shareBox.value = url;
     this.shareBox.hidden = false;
     this.shareBox.select();
+  }
+
+  /** Opens a prefilled GitHub issue that submits this level to the gallery. */
+  async submit(): Promise<void> {
+    if (!this.isCleared) {
+      this.renderStatus('投稿前要先按「試玩」自己通關一次，確定這關過得了。');
+      return;
+    }
+    const url = submitUrl(this.lv.name, await encodeLevel(this.lv));
+    const w = window.open(url, '_blank', 'noopener');
+    this.renderStatus(w ? '已開啟 GitHub 投稿頁（需要 GitHub 帳號），送出後等版主審核。' : '瀏覽器擋住了新分頁，請允許彈出視窗後再按一次。');
   }
 
   // ------------------------------------------------------------------ editing
@@ -394,6 +407,7 @@ export class Editor {
     this.status.textContent = msg ?? `${state}　·　${tip}`;
     this.status.classList.toggle('warn', p.length > 0 && !msg);
     ($('ed-share') as HTMLButtonElement).classList.toggle('ready', this.isCleared);
+    ($('ed-submit') as HTMLButtonElement).classList.toggle('ready', this.isCleared);
   }
 
   private layout(): void {

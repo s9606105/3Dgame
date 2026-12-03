@@ -70,6 +70,12 @@ export class Hud {
     this.lastKey = '';
   }
 
+  /** Replaces the hint line (the coach updates it live on the first levels). Cheap when unchanged. */
+  setHint(text: string, coaching: boolean): void {
+    if (this.hint.textContent !== text) this.hint.textContent = text;
+    this.hint.classList.toggle('coach', coaching);
+  }
+
   /** Star targets under the level title; null hides the line (custom levels, replays). */
   setGoals(text: string | null): void {
     const el = $('hud-goals');

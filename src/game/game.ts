@@ -37,6 +37,7 @@ import { playFeedback } from './feedback';
 import type { GalleryScreen } from '../ui/gallery-screen';
 import type { BoardScreen } from '../ui/board-screen';
 import { scoreSubmitUrl } from './leaderboard';
+import { Coach } from './coach';
 import { Hud } from '../ui/hud';
 import { LevelSelect } from '../ui/level-select';
 import { Progress } from '../ui/progress';
@@ -68,6 +69,7 @@ export const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 export class Game {
   private sim!: Sim;
+  private coach!: Coach;
   private view!: LevelView;
   private prev!: Snapshot;
   private curr!: Snapshot;
@@ -181,6 +183,7 @@ export class Game {
       this.rec = new InputRecorder(def.id);
       this.driver = watch ? new ReplayDriver(watch) : null;
       this.view = new LevelView(this.stage, def);
+      this.coach = new Coach(def);
       this.curr = this.sim.snapshot();
       this.prev = this.curr;
       this.acc = 0;
@@ -430,6 +433,8 @@ export class Game {
     this.rig.update(dt, this.target, orbit, this.view.cameraBlockers);
     this.stage.followShadow(p.x, p.z);
     this.hud.update(this.curr, this.sim.level.maxEchoes);
+    const tip = this.custom || this.driver ? null : this.coach.next(this.curr, this.input.isTouch);
+    this.hud.setHint(tip ?? this.sim.level.hint, tip !== null);
     this.hud.setSolution(this.solutionAvailable);
     this.view.setGhost(this.ghostPose(alpha), this.time);
 

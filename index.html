@@ -67,7 +67,24 @@
         <p class="kicker" id="complete-kicker">通關</p>
         <h2 id="complete-title"></h2>
         <p class="lead" id="complete-stats"></p>
-        <button id="next-btn" type="button">下一關</button>
+        <div class="actions">
+          <button id="next-btn" type="button">下一關</button>
+          <button id="share-btn" type="button" class="secondary">分享挑戰連結</button>
+        </div>
+        <input id="share-url" type="text" readonly hidden aria-label="分享連結" />
+      </div>
+    </section>
+
+    <section id="challenge-screen" class="screen" hidden>
+      <div class="card">
+        <p class="kicker">CHALLENGE</p>
+        <h2 id="challenge-title">朋友的挑戰</h2>
+        <p class="lead" id="challenge-text"></p>
+        <div class="actions">
+          <button id="challenge-accept" type="button">接受挑戰</button>
+          <button id="challenge-watch" type="button" class="secondary">先看他怎麼過</button>
+        </div>
+        <p class="note">金色的幽靈是朋友最後一輪的路線，跟它比誰先到終點。</p>
       </div>
     </section>
 

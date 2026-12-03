@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { LevelDef } from '../sim/levels';
-import type { Snapshot } from '../sim/types';
+import type { ActorPose, Snapshot } from '../sim/types';
 import { type Actor, makeActor } from './actors';
 import { PALETTE, type Stage } from './stage';
 
@@ -39,6 +39,7 @@ const std = (hex: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
 
 export class LevelView {
   readonly player: Actor;
+  private ghost: Actor | null = null;
   private readonly echoes: Actor[] = [];
   private readonly boxes: THREE.Object3D[] = [];
   private readonly doors: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
@@ -405,6 +406,25 @@ export class LevelView {
     });
     const pd = this.pads[best];
     if (pd) pd.squash = 1;
+  }
+
+  /**
+   * Shows the challenge ghost at a pose, or hides it with null.
+   * @param {ActorPose | null} p
+   * @param {number} time
+   */
+  setGhost(p: ActorPose | null, time: number): void {
+    if (!p) {
+      if (this.ghost) this.ghost.root.visible = false;
+      return;
+    }
+    if (!this.ghost) {
+      this.ghost = makeActor('ghost');
+      this.stage.level.add(this.ghost.root);
+    }
+    this.ghost.root.visible = true;
+    this.ghost.pose(p.x, p.y, p.z, p.yaw, p.speed, 0, p.grounded, time);
+    this.ghost.setDim(0.75);
   }
 
   /** World position of the goal ring centre (for particles). */

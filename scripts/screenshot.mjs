@@ -185,8 +185,51 @@ try {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/daily.png` });
 
+  // Relay: leave an echo, pass it on, and the receiver starts with it on the field.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await page.goto(url('level=1&autostart'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+  await page.keyboard.press('KeyR');
+  await hold('KeyA', 500);
+  await page.keyboard.press('KeyR');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.echoes.length === 1);
+  await page.click('#relay-hud-btn');
+  await page.waitForTimeout(500);
+  const relayText = await page.evaluate(() => navigator.clipboard.readText());
+  const relayUrl = /https?:\S+#R=\S+/.exec(relayText)?.[0];
+  if (!relayUrl) errors.push(`relay: no link copied (${relayText.slice(0, 80)})`);
+  else {
+    await page.goto(relayUrl);
+    await page.waitForSelector('#relay-screen:not([hidden])', { timeout: 30000 });
+    await page.screenshot({ path: `${out}/relay-card.png` });
+    await page.click('#relay-accept');
+    await page.waitForFunction(() => window.__echo.game.debugState().snapshot.echoes.length === 1, null, { timeout: 30000 });
+    const st = await state();
+    if (st.snapshot.tick > 240) errors.push(`relay: expected a fresh loop, tick ${st.snapshot.tick}`);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${out}/relay-play.png` });
+  }
+  // Island 12: a reversed (pink) echo starts where the recording ended.
+  await page.goto(url('level=56&autostart'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+  await page.keyboard.press('KeyR');
+  await hold('KeyA', 900);
+  await page.keyboard.press('KeyR');
+  await page.waitForFunction(() => window.__echo.game.debugState().snapshot.echoes[0]?.reverse === true);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}/island12-reverse.png` });
+
+  // Music toggle in the menu bar.
+  await page.click('#music-hud-btn');
+  if ((await page.textContent('#music-hud-btn')) !== '音樂：關') errors.push('music: toggle label did not change');
+  await page.click('#music-hud-btn');
+
   // Saturday: the daily is a player level from the (stubbed) gallery.
   const sat = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  sat.setDefaultTimeout(120000); // CI renders with a slow software GPU, like the main page
+  sat.on('pageerror', (e) => errors.push(`saturday pageerror: ${e.message}`));
   await sat.clock.setFixedTime(new Date('2026-12-12T12:00:00+08:00'));
   await sat.route('https://api.github.com/**', (r) =>
     r.fulfill({

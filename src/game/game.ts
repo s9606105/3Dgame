@@ -188,6 +188,7 @@ export class Game {
       this.target.set(def.spawn.x, def.spawn.y, def.spawn.z);
       this.rig.reset(this.target, def.spawnYaw);
       document.body.classList.toggle('has-boxes', def.boxes.length > 0);
+      this.audio.setIsland(def.island);
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
       this.hud.setGoals(this.custom || watch ? null : (this.daily ? `每日挑戰 #${this.daily.day}　` : '') + this.goalLine(def.id));
       this.hud.update(this.curr, def.maxEchoes);
@@ -371,6 +372,7 @@ export class Game {
 
     if (this.phase === 'editor') {
       this.input.takeCommands(); // typing in the editor must not queue game commands
+      this.audio.setMusicState({ recording: false, echoes: 0, muffled: true });
       requestAnimationFrame(this.frame);
       return; // the editor covers the view; skip rendering to save battery
     }
@@ -406,6 +408,13 @@ export class Game {
         this.handleCommands(this.input.takeCommands());
       }
       if (!this.loading) this.draw(dt);
+      {
+        this.audio.setMusicState({
+          recording: this.curr.recording !== null,
+          echoes: this.curr.echoes.length,
+          muffled: this.phase !== 'playing',
+        });
+      }
     }
     this.stage.render();
     requestAnimationFrame(this.frame);

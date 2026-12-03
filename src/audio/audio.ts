@@ -1,11 +1,16 @@
 /**
  * MODULE: audio/audio
- * Purpose: Procedural sound effects and an ambient pad, synthesised with the Web Audio API.
- * Use case: audio.unlock() on the first user gesture, then audio.play('jump') etc.
+ * Purpose: Procedural sound effects and per-island music, synthesised with the Web Audio API.
+ * Use case: audio.unlock() on the first user gesture, then audio.play('jump') etc.;
+ *           audio.setIsland(n) / audio.setMusicState(...) drive the music (see music.ts).
  *
  * No audio files: everything is a few oscillators and filtered noise, so the download stays
  * tiny and there is nothing to license.
  */
+
+import { Music, type MusicState } from './music';
+
+const MUSIC_KEY = 'echo-isles:music';
 
 export type Sfx =
   | 'jump'
@@ -30,6 +35,9 @@ export class Audio {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private muted = false;
+  private music: Music | null = null;
+  private island = 1;
+  private musicOn = readMusicPref();
 
   /** Must be called from a user gesture (browser autoplay policy). */
   unlock(): void {
@@ -47,7 +55,9 @@ export class Audio {
       this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      this.startAmbient();
+      this.music = new Music(ctx, this.master, this.noise);
+      this.music.setEnabled(this.musicOn);
+      this.music.setIsland(this.island);
     } catch {
       this.ctx = null; // Audio unsupported: the game stays playable in silence.
     }
@@ -57,6 +67,33 @@ export class Audio {
     this.muted = !this.muted;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.55, this.ctx.currentTime, 0.05);
     return this.muted;
+  }
+
+  /** Island whose theme should play (0 = player-made levels). Remembered until audio unlocks. */
+  setIsland(n: number): void {
+    this.island = n;
+    this.music?.setIsland(n);
+  }
+
+  setMusicState(s: MusicState): void {
+    this.music?.setState(s);
+  }
+
+  get musicEnabled(): boolean {
+    return this.musicOn;
+  }
+
+  /** Music on/off (sound effects stay); remembered in this browser. @return the new state. */
+  toggleMusic(): boolean {
+    this.musicOn = !this.musicOn;
+    try {
+      localStorage.setItem(MUSIC_KEY, this.musicOn ? '1' : '0');
+    } catch {
+      // Session only.
+    }
+    this.music?.setEnabled(this.musicOn);
+    if (this.musicOn) this.music?.setIsland(this.island);
+    return this.musicOn;
   }
 
   play(s: Sfx): void {
@@ -168,33 +205,12 @@ export class Audio {
     src.start(t);
     src.stop(t + dur + 0.02);
   }
+}
 
-  /** Soft evolving pad: two detuned chords through a slowly swept low-pass. */
-  private startAmbient(): void {
-    const ctx = this.ctx!;
-    const g = ctx.createGain();
-    g.gain.value = 0.045;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 900;
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.frequency.value = 0.07;
-    lfoGain.gain.value = 500;
-    lfo.connect(lfoGain).connect(lp.frequency);
-    lfo.start();
-    lp.connect(g).connect(this.master!);
-    for (const f of [130.81, 196.0, 246.94, 329.63]) {
-      for (const det of [-6, 6]) {
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.value = f;
-        o.detune.value = det;
-        const og = ctx.createGain();
-        og.gain.value = 0.25;
-        o.connect(og).connect(lp);
-        o.start();
-      }
-    }
+function readMusicPref(): boolean {
+  try {
+    return localStorage.getItem(MUSIC_KEY) !== '0';
+  } catch {
+    return true;
   }
 }

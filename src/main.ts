@@ -92,6 +92,16 @@ async function boot(): Promise<void> {
     for (const id of ['board-btn', 'board-hud-btn']) {
       document.getElementById(id)?.addEventListener('click', () => game.openBoard());
     }
+    const musicBtn = $('music-hud-btn');
+    const showMusic = (on: boolean) => {
+      musicBtn.textContent = on ? '音樂：開' : '音樂：關';
+      musicBtn.setAttribute('aria-pressed', String(on));
+    };
+    showMusic(audio.musicEnabled);
+    musicBtn.addEventListener('click', () => {
+      audio.unlock();
+      showMusic(audio.toggleMusic());
+    });
     document.getElementById('relay-hud-btn')?.addEventListener('click', () => void game.shareRelay());
     document.getElementById('relay-accept')?.addEventListener('click', () => void game.acceptRelay());
     document.getElementById('submit-btn')?.addEventListener('click', () => game.submitFromCard());

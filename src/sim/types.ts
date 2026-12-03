@@ -26,6 +26,7 @@ export type SimEventType =
   | 'jump'
   | 'bounce'
   | 'fanOn'
+  | 'teleport'
   | 'fanOff'
   | 'land'
   | 'platePress'
@@ -85,6 +86,8 @@ export interface Snapshot {
   plates: boolean[];
   /** Per fan: blowing this tick. */
   fans: boolean[];
+  /** Per portal pair: working this tick. */
+  portals: boolean[];
   recording: { progress: number; secondsLeft: number } | null;
   status: 'playing' | 'complete';
 }

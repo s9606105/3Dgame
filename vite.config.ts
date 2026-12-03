@@ -33,6 +33,10 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      // selftest.html replays every solution with no renderer (cross-browser determinism check).
+      input: { main: 'index.html', selftest: 'selftest.html' },
+    },
   },
   test: {
     environment: 'node',

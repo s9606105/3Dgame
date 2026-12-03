@@ -133,7 +133,7 @@ try {
   await mp.screenshot({ path: `${out}/6-phone.png` });
   await phone.close();
 
-  for (const lvl of [3, 9, 15, 19, 25, 27, 30, 31, 33, 35]) {
+  for (const lvl of [3, 9, 15, 19, 25, 30, 35, 36, 38, 40, 43, 44, 45]) {
     await page.goto(url(`level=${lvl}&autostart`));
     await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
     await page.waitForTimeout(1500);

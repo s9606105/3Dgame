@@ -85,6 +85,8 @@ export interface Snapshot {
   doors: { y: number; open: number }[];
   platforms: BodyView[];
   plates: boolean[];
+  /** Per plate: remaining fraction of a timer plate's countdown (0 when idle or weighted). */
+  plateTimers: number[];
   /** Per fan: blowing this tick. */
   fans: boolean[];
   /** Per portal pair: working this tick. */

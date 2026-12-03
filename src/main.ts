@@ -489,7 +489,7 @@ async function boot(): Promise<void> {
     const audio = new Audio();
     const progress = Progress.load();
     const levels = new LevelSelect(progress);
-    hud.setTech(`${stage.backend} · v0.6`);
+    hud.setTech(`${stage.backend} · v0.7`);
     hud.setTouch(input.isTouch);
     const game = new Game(stage, input, hud, audio, progress, levels);
 

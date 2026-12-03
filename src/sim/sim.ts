@@ -164,6 +164,8 @@ export class Sim {
   private readonly conveyorByCollider = new Map<number, number>();
   /** Per plate: weighted last tick (toggle plates flip on the rising edge). */
   private readonly weighted: boolean[];
+  /** Per plate: ticks left on a timer plate's countdown. */
+  private readonly timers: number[];
   private recording: EchoTrack | null = null;
   private events: SimEvent[] = [];
   /** Per-tick translation of every kinematic body, keyed by rigid-body handle (for carrying). */
@@ -238,6 +240,7 @@ export class Sim {
     this.portals = level.portals.map(() => false);
     this.conveyors = level.conveyors.map(() => false);
     this.weighted = level.plates.map(() => false);
+    this.timers = level.plates.map(() => 0);
 
     const pbody = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
@@ -412,6 +415,7 @@ export class Sim {
       c.body.setNextKinematicTranslation(c.def.center);
     }
     this.weighted.fill(false);
+    this.timers.fill(0);
     for (const e of this.echoes) {
       e.track.sample(0, e.pose);
       const c = { x: e.pose.x, y: e.pose.y + CENTER_OFFSET, z: e.pose.z };
@@ -485,7 +489,12 @@ export class Sim {
       const weighted = weights.some((w) => onPlate(def, w));
       const rising = weighted && !this.weighted[i];
       this.weighted[i] = weighted;
-      const pressed = def.toggle ? (rising ? !this.plates[i] : this.plates[i]!) : weighted;
+      let pressed = def.toggle ? (rising ? !this.plates[i] : this.plates[i]!) : weighted;
+      if (def.timer !== undefined) {
+        if (weighted) this.timers[i] = Math.round(def.timer * TICK_RATE);
+        else if (this.timers[i]! > 0) this.timers[i]!--;
+        pressed = weighted || this.timers[i]! > 0;
+      }
       if (pressed !== this.plates[i]) {
         this.plates[i] = pressed;
         this.events.push({ type: pressed ? 'platePress' : 'plateRelease', index: i, at: copy(def.pos) });
@@ -835,6 +844,9 @@ export class Sim {
       doors: this.doors.map((d) => ({ y: d.body.translation().y, open: d.open })),
       platforms: this.platforms.map((pl) => ({ x: pl.pos.x, y: pl.pos.y, z: pl.pos.z })),
       plates: [...this.plates],
+      plateTimers: this.level.plates.map((d, i) =>
+        d.timer !== undefined && !this.weighted[i] ? this.timers[i]! / Math.round(d.timer * TICK_RATE) : 0,
+      ),
       fans: [...this.fans],
       portals: [...this.portals],
       crumbles: this.crumbles.map((c) => {

@@ -44,7 +44,7 @@ export class LevelView {
   private readonly boxes: THREE.Object3D[] = [];
   private readonly doors: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
   private readonly platforms: THREE.Object3D[] = [];
-  private readonly plates: { pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; glow: number }[] = [];
+  private readonly plates: { pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; glow: number; clock: THREE.Mesh | null }[] = [];
   private readonly pads: { top: THREE.Object3D; arrows: THREE.Object3D; squash: number }[] = [];
   private readonly crumbles: { mesh: THREE.Object3D; base: THREE.Vector3 }[] = [];
   private readonly belts: { arrows: THREE.Object3D[]; len: number; dir: THREE.Vector2; mat: THREE.MeshStandardMaterial; phase: number }[] = [];
@@ -92,7 +92,30 @@ export class LevelView {
         pad.add(pip);
       }
       root.add(base, pad);
-      this.plates.push({ pad, mat, glow: 0 });
+      // Timer plates carry a ring of light that drains while the countdown runs.
+      let clock: THREE.Mesh | null = null;
+      if (p.timer !== undefined) {
+        // A dim rim marks the plate as timed; a bright ring above it shrinks to the centre as time runs out.
+        const rimR = Math.max(p.half.x, p.half.z) + 0.25;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.05, 6, 48), std(0xd8d0ff, { emissive: 0xd8d0ff, emissiveIntensity: 0.35 }));
+        rim.rotation.x = -Math.PI / 2;
+        rim.position.set(p.pos.x, p.pos.y + 0.1, p.pos.z);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.07, 6, 48), std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1.8 }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(p.pos.x, p.pos.y + 0.22, p.pos.z);
+        ring.scale.setScalar(0.001);
+        root.add(rim, ring);
+        clock = ring;
+        for (let k = 0; k < 4; k++) {
+          const tick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.3), std(0x5a5170));
+          const a = (k * Math.PI) / 2;
+          const r = Math.max(p.half.x, p.half.z) + 0.25;
+          tick.position.set(p.pos.x + Math.cos(a) * r, p.pos.y + 0.1, p.pos.z + Math.sin(a) * r);
+          tick.rotation.y = -a;
+          root.add(tick);
+        }
+      }
+      this.plates.push({ pad, mat, glow: 0, clock });
     });
 
     for (const d of def.doors) {
@@ -607,6 +630,12 @@ export class LevelView {
       pl.glow += ((pressed ? 1 : 0) - pl.glow) * Math.min(1, dt * 10);
       pl.mat.emissiveIntensity = 0.25 + pl.glow * 2.2;
       pl.pad.position.y = this.def.plates[i]!.pos.y + 0.08 - pl.glow * 0.05;
+      if (pl.clock) {
+        const left = curr.plateTimers[i] ?? 0;
+        const on = pressed && left === 0 ? 1 : left;
+        pl.clock.scale.setScalar(Math.max(0.001, on));
+        pl.clock.visible = on > 0;
+      }
     });
 
     for (let i = 0; i < this.pads.length; i++) {

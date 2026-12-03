@@ -70,6 +70,13 @@ export class Hud {
     this.lastKey = '';
   }
 
+  /** Star targets under the level title; null hides the line (custom levels, replays). */
+  setGoals(text: string | null): void {
+    const el = $('hud-goals');
+    el.hidden = text === null;
+    el.textContent = text ?? '';
+  }
+
   setTech(text: string): void {
     this.tech.textContent = text;
   }

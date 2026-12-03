@@ -20,6 +20,7 @@
       <header id="hud-top">
         <div id="hud-island">第一座島</div>
         <h1 id="hud-title"></h1>
+        <div id="hud-goals" hidden></div>
         <p id="hud-hint"></p>
       </header>
 
@@ -73,6 +74,8 @@
       <div class="card">
         <p class="kicker" id="complete-kicker">通關</p>
         <h2 id="complete-title"></h2>
+        <div id="complete-stars" class="stars" hidden></div>
+        <p id="complete-goals" hidden></p>
         <p class="lead" id="complete-stats"></p>
         <div class="actions">
           <button id="next-btn" type="button">下一關</button>
@@ -99,6 +102,7 @@
       <div class="card wide">
         <p class="kicker">LEVELS</p>
         <h2 class="small">選擇關卡</h2>
+        <p class="note" id="levels-stars"></p>
         <div id="level-list"></div>
         <div class="actions">
           <button id="levels-editor" type="button">關卡編輯器</button>

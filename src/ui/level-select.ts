@@ -5,6 +5,7 @@
  */
 
 import { ISLAND_NAMES, LEVELS } from '../sim/levels';
+import { starText } from '../sim/stars';
 import type { Progress } from './progress';
 
 export class LevelSelect {
@@ -44,7 +45,7 @@ export class LevelSelect {
         num.textContent = l.id;
         const meta = document.createElement('span');
         meta.className = 'meta';
-        meta.textContent = best !== undefined ? `完成 · 最佳 ${best.toFixed(1)} 秒` : open ? '' : '未解鎖';
+        meta.textContent = best !== undefined ? `${starText(this.progress.stars(l.id).count)} · ${best.toFixed(1)} 秒` : open ? '' : '未解鎖';
         b.append(num, document.createTextNode(l.name), meta);
         b.addEventListener('click', () => {
           this.close();
@@ -55,6 +56,8 @@ export class LevelSelect {
       frag.append(h, grid);
     }
     this.list.replaceChildren(frag);
+    const stars = document.getElementById('levels-stars');
+    if (stars) stars.textContent = `★ ${this.progress.totalStars} / ${LEVELS.length * 3}　每關三顆星：通關、回聲不超過目標、時間在目標內`;
     this.screen.hidden = false;
     document.exitPointerLock?.();
   }

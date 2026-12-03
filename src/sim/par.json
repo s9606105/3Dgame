@@ -1,0 +1,222 @@
+{
+ "1-1": {
+  "echoes": 1,
+  "ticks": 234
+ },
+ "1-2": {
+  "echoes": 1,
+  "ticks": 569
+ },
+ "1-3": {
+  "echoes": 1,
+  "ticks": 416
+ },
+ "1-4": {
+  "echoes": 1,
+  "ticks": 699
+ },
+ "1-5": {
+  "echoes": 2,
+  "ticks": 366
+ },
+ "2-1": {
+  "echoes": 1,
+  "ticks": 184
+ },
+ "2-2": {
+  "echoes": 1,
+  "ticks": 559
+ },
+ "2-3": {
+  "echoes": 2,
+  "ticks": 798
+ },
+ "2-4": {
+  "echoes": 1,
+  "ticks": 252
+ },
+ "2-5": {
+  "echoes": 2,
+  "ticks": 450
+ },
+ "3-1": {
+  "echoes": 1,
+  "ticks": 233
+ },
+ "3-2": {
+  "echoes": 1,
+  "ticks": 264
+ },
+ "3-3": {
+  "echoes": 2,
+  "ticks": 313
+ },
+ "3-4": {
+  "echoes": 1,
+  "ticks": 394
+ },
+ "3-5": {
+  "echoes": 3,
+  "ticks": 386
+ },
+ "4-1": {
+  "echoes": 1,
+  "ticks": 157
+ },
+ "4-2": {
+  "echoes": 1,
+  "ticks": 391
+ },
+ "4-3": {
+  "echoes": 1,
+  "ticks": 418
+ },
+ "4-4": {
+  "echoes": 2,
+  "ticks": 294
+ },
+ "4-5": {
+  "echoes": 2,
+  "ticks": 472
+ },
+ "5-1": {
+  "echoes": 1,
+  "ticks": 382
+ },
+ "5-2": {
+  "echoes": 1,
+  "ticks": 392
+ },
+ "5-3": {
+  "echoes": 1,
+  "ticks": 711
+ },
+ "5-4": {
+  "echoes": 1,
+  "ticks": 568
+ },
+ "5-5": {
+  "echoes": 2,
+  "ticks": 572
+ },
+ "6-1": {
+  "echoes": 1,
+  "ticks": 367
+ },
+ "6-2": {
+  "echoes": 1,
+  "ticks": 566
+ },
+ "6-3": {
+  "echoes": 1,
+  "ticks": 473
+ },
+ "6-4": {
+  "echoes": 1,
+  "ticks": 419
+ },
+ "6-5": {
+  "echoes": 2,
+  "ticks": 436
+ },
+ "7-1": {
+  "echoes": 1,
+  "ticks": 292
+ },
+ "7-2": {
+  "echoes": 1,
+  "ticks": 407
+ },
+ "7-3": {
+  "echoes": 1,
+  "ticks": 320
+ },
+ "7-4": {
+  "echoes": 2,
+  "ticks": 460
+ },
+ "7-5": {
+  "echoes": 2,
+  "ticks": 603
+ },
+ "8-1": {
+  "echoes": 1,
+  "ticks": 240
+ },
+ "8-2": {
+  "echoes": 1,
+  "ticks": 314
+ },
+ "8-3": {
+  "echoes": 1,
+  "ticks": 363
+ },
+ "8-4": {
+  "echoes": 1,
+  "ticks": 389
+ },
+ "8-5": {
+  "echoes": 2,
+  "ticks": 363
+ },
+ "9-1": {
+  "echoes": 1,
+  "ticks": 385
+ },
+ "9-2": {
+  "echoes": 2,
+  "ticks": 338
+ },
+ "9-3": {
+  "echoes": 1,
+  "ticks": 415
+ },
+ "9-4": {
+  "echoes": 3,
+  "ticks": 910
+ },
+ "9-5": {
+  "echoes": 2,
+  "ticks": 632
+ },
+ "10-1": {
+  "echoes": 1,
+  "ticks": 269
+ },
+ "10-2": {
+  "echoes": 1,
+  "ticks": 363
+ },
+ "10-3": {
+  "echoes": 1,
+  "ticks": 367
+ },
+ "10-4": {
+  "echoes": 1,
+  "ticks": 594
+ },
+ "10-5": {
+  "echoes": 2,
+  "ticks": 810
+ },
+ "11-1": {
+  "echoes": 0,
+  "ticks": 291
+ },
+ "11-2": {
+  "echoes": 0,
+  "ticks": 237
+ },
+ "11-3": {
+  "echoes": 1,
+  "ticks": 246
+ },
+ "11-4": {
+  "echoes": 1,
+  "ticks": 581
+ },
+ "11-5": {
+  "echoes": 1,
+  "ticks": 307
+ }
+}

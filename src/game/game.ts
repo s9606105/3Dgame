@@ -35,6 +35,7 @@ import { Editor } from '../ui/editor';
 import { Hud } from '../ui/hud';
 import { LevelSelect } from '../ui/level-select';
 import { Progress } from '../ui/progress';
+import { starText, targetsFor } from '../sim/stars';
 
 export const TIER_KEY = 'echo-isles-quality-tier';
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
@@ -164,6 +165,7 @@ export class Game {
       this.rig.reset(this.target, def.spawnYaw);
       document.body.classList.toggle('has-boxes', def.boxes.length > 0);
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
+      this.hud.setGoals(this.custom || watch ? null : this.goalLine(def.id));
       this.hud.update(this.curr, def.maxEchoes);
       $('complete-screen').hidden = true;
       if (this.phase !== 'title') this.phase = 'playing';
@@ -177,6 +179,14 @@ export class Game {
     } finally {
       this.loading = false;
     }
+  }
+
+  /** "★ 最多 1 個回聲 · ☆ 25 秒內" with earned targets filled in. */
+  private goalLine(id: string): string | null {
+    const t = targetsFor(id);
+    if (!t) return null;
+    const s = this.progress.stars(id);
+    return `${s.echoStar ? '★' : '☆'} 最多 ${t.echoes} 個回聲　${s.timeStar ? '★' : '☆'} ${t.seconds} 秒內`;
   }
 
   openCharacters(): void {
@@ -510,6 +520,8 @@ export class Game {
     $('complete-stats').textContent = stats;
     $('next-btn').textContent = nextLabel;
     $('share-btn').hidden = !share;
+    $('complete-stars').hidden = true;
+    $('complete-goals').hidden = true;
     $('share-btn').textContent = '分享挑戰連結';
     $('share-url').hidden = true;
     this.nextAction = next;
@@ -608,7 +620,14 @@ export class Game {
       );
       return;
     }
-    const rec = this.progress.record(def.id, secs);
+    const before = this.progress.stars(def.id);
+    const rec = this.progress.record(def.id, secs, this.curr.echoes.length);
+    const after = this.progress.stars(def.id);
+    const t = targetsFor(def.id);
+    const run = {
+      echo: t !== null && this.curr.echoes.length <= t.echoes,
+      time: t !== null && Math.round(secs * 10) / 10 <= t.seconds,
+    };
     const vs = this.ghostFor(this.levelIndex) ? this.challenge!.result.ticks / 60 : null;
     const nextDef = LEVELS[this.levelIndex + 1];
     const last = nextDef === undefined;
@@ -626,6 +645,19 @@ export class Game {
         stats = `你 ${secs.toFixed(1)} 秒，朋友 ${vs.toFixed(1)} 秒。${secs < vs ? `快了 ${d} 秒！` : secs === vs ? '分毫不差！' : `慢了 ${d} 秒，再試一次？`}`;
       }
       this.showComplete(kicker, def.name, stats, last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關', () => void this.loadLevel(this.levelIndex + 1), true);
+      if (t) {
+        // This run's stars, so a slow retry does not look like it earned the star from last time.
+        const got = 1 + (run.echo ? 1 : 0) + (run.time ? 1 : 0);
+        const el = $('complete-stars');
+        el.replaceChildren(document.createTextNode('★'.repeat(got)), Object.assign(document.createElement('span'), { className: 'miss', textContent: '★'.repeat(3 - got) }));
+        el.hidden = false;
+        const gained = after.count - before.count;
+        $('complete-goals').textContent =
+          `${run.echo ? '✓' : '✗'} 最多 ${t.echoes} 個回聲（你用了 ${used} 個）　${run.time ? '✓' : '✗'} ${t.seconds} 秒內` +
+          (gained > 0 ? `　·　這關新拿到 ${gained} 顆星，目前 ${starText(after.count)}` : `　·　這關最佳 ${starText(after.count)}`);
+        $('complete-goals').hidden = false;
+        this.hud.setGoals(this.goalLine(def.id));
+      }
     }, 900);
   }
 

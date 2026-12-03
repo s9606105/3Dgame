@@ -13,7 +13,7 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import type { Collider, KinematicCharacterController, RigidBody, World } from '@dimforge/rapier3d-deterministic-compat';
 import { EchoTrack } from './echo';
-import type { BoxDef, DoorDef, FanDef, LevelDef, PadDef, PlatformDef, PlateDef, PortalDef } from './levels';
+import type { BoxDef, CrumbleDef, DoorDef, FanDef, LevelDef, PadDef, PlatformDef, PlateDef, PortalDef } from './levels';
 import type { ActorPose, EchoView, InputFrame, SimEvent, Snapshot, Vec3 } from './types';
 
 export const TICK_RATE = 60;
@@ -53,6 +53,8 @@ const FAN_LIFT = 7;
 const FAN_ACCEL = 40;
 /** Distance below the top over which the target speed eases from FAN_LIFT to 0. */
 const FAN_EASE = 1.0;
+/** Ticks a crumbling tile shakes after first being stood on, before it drops. */
+const CRUMBLE_DELAY = 36;
 /** An echo becomes solid to the live player once they no longer overlap. */
 const ECHO_SOLID_DIST = RADIUS * 2 + 0.1;
 
@@ -105,6 +107,14 @@ interface DoorState {
   opening: boolean;
 }
 
+interface CrumbleState {
+  def: CrumbleDef;
+  body: RigidBody;
+  collider: Collider;
+  /** -1 intact; then ticks since first touched. */
+  t: number;
+}
+
 interface PlatformState {
   def: PlatformDef;
   body: RigidBody;
@@ -148,6 +158,10 @@ export class Sim {
   private readonly plates: boolean[];
   private readonly fans: boolean[];
   private readonly portals: boolean[];
+  private readonly crumbles: CrumbleState[] = [];
+  private readonly conveyors: boolean[];
+  /** Belt collider handle → conveyor index (for the ground-carry raycast). */
+  private readonly conveyorByCollider = new Map<number, number>();
   /** Per plate: weighted last tick (toggle plates flip on the rising edge). */
   private readonly weighted: boolean[];
   private recording: EchoTrack | null = null;
@@ -170,6 +184,23 @@ export class Sim {
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(b.center.x, b.center.y, b.center.z));
       world.createCollider(RAPIER.ColliderDesc.cuboid(b.size.x / 2, b.size.y / 2, b.size.z / 2).setFriction(0.9), body);
     }
+
+    for (const c of level.crumbles) {
+      const body = world.createRigidBody(
+        RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(c.center.x, c.center.y, c.center.z),
+      );
+      const collider = world.createCollider(
+        RAPIER.ColliderDesc.cuboid(c.size.x / 2, c.size.y / 2, c.size.z / 2).setFriction(0.9),
+        body,
+      );
+      this.crumbles.push({ def: c, body, collider, t: -1 });
+    }
+
+    level.conveyors.forEach((c, i) => {
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(c.center.x, c.center.y, c.center.z));
+      const col = world.createCollider(RAPIER.ColliderDesc.cuboid(c.size.x / 2, c.size.y / 2, c.size.z / 2).setFriction(0.9), body);
+      this.conveyorByCollider.set(col.handle, i);
+    });
 
     for (const d of level.doors) {
       const c = doorPos(d, d.invert ? 1 : 0);
@@ -205,6 +236,7 @@ export class Sim {
     this.plates = level.plates.map(() => false);
     this.fans = level.fans.map(() => false);
     this.portals = level.portals.map(() => false);
+    this.conveyors = level.conveyors.map(() => false);
     this.weighted = level.plates.map(() => false);
 
     const pbody = world.createRigidBody(
@@ -372,6 +404,13 @@ export class Sim {
     this.plates.fill(false);
     this.fans.fill(false);
     this.portals.fill(false);
+    this.conveyors.fill(false);
+    for (const c of this.crumbles) {
+      c.t = -1;
+      c.collider.setEnabled(true);
+      c.body.setTranslation(c.def.center, true);
+      c.body.setNextKinematicTranslation(c.def.center);
+    }
     this.weighted.fill(false);
     for (const e of this.echoes) {
       e.track.sample(0, e.pose);
@@ -403,7 +442,9 @@ export class Sim {
     this.updatePlatforms();
     this.updateFans();
     this.updatePortals();
+    this.updateConveyors();
     this.updateEchoes();
+    this.updateCrumbles();
     this.updatePlayer(input);
 
     this.world.step();
@@ -517,6 +558,52 @@ export class Sim {
       if (on !== this.fans[i]) {
         this.fans[i] = on;
         this.events.push({ type: on ? 'fanOn' : 'fanOff', index: i, at: copy(def.pos) });
+      }
+    });
+  }
+
+  private updateConveyors(): void {
+    this.level.conveyors.forEach((def, i) => {
+      this.conveyors[i] = def.plates.length === 0 ? !def.invert : this.active(def);
+    });
+    // Crates on a running belt are carried at belt speed (vertical velocity left to gravity).
+    for (const b of this.boxes) {
+      const t = b.body.translation();
+      const foot = { x: t.x, y: t.y - b.def.size / 2, z: t.z };
+      const i = this.level.conveyors.findIndex((c, k) => this.conveyors[k] && onTop(c, foot, 0));
+      if (i < 0) continue;
+      const v = this.level.conveyors[i]!.vel;
+      const lv = b.body.linvel();
+      b.body.setLinvel({ x: v.x, y: lv.y, z: v.z }, true);
+    }
+  }
+
+  /** Tiles start shaking when any weight touches them, then drop and stop colliding. */
+  private updateCrumbles(): void {
+    if (this.crumbles.length === 0) return;
+    const weights: Vec3[] = [this.player.pos, ...this.echoes.map((e) => e.pose)];
+    for (const b of this.boxes) {
+      const t = b.body.translation();
+      weights.push({ x: t.x, y: t.y - b.def.size / 2, z: t.z });
+    }
+    this.crumbles.forEach((c, i) => {
+      if (c.t < 0) {
+        if (weights.some((w) => onTop(c.def, w, RADIUS * 0.5))) {
+          c.t = 0;
+          this.events.push({ type: 'crumble', index: i, at: copy(c.def.center) });
+        }
+        return;
+      }
+      if (c.t > CRUMBLE_DELAY + 150) return; // long gone below the island
+      c.t++;
+      const fall = c.t - CRUMBLE_DELAY;
+      if (fall === 0) c.collider.setEnabled(false);
+      if (fall > 0) {
+        const drop = 0.5 * GRAVITY * (fall * DT) ** 2;
+        const prev = c.body.translation();
+        const next = { x: c.def.center.x, y: c.def.center.y - drop, z: c.def.center.z };
+        c.body.setNextKinematicTranslation(next);
+        this.kinematicDelta.set(c.body.handle, { x: 0, y: next.y - prev.y, z: 0 });
       }
     });
   }
@@ -656,6 +743,11 @@ export class Sim {
       );
       const parent = hit?.collider.parent();
       if (parent) carry = this.kinematicDelta.get(parent.handle);
+      const belt = hit ? this.conveyorByCollider.get(hit.collider.handle) : undefined;
+      if (belt !== undefined && this.conveyors[belt]) {
+        const v = this.level.conveyors[belt]!.vel;
+        carry = { x: v.x * DT, y: 0, z: v.z * DT };
+      }
     }
 
     const desired = {
@@ -745,6 +837,14 @@ export class Sim {
       plates: [...this.plates],
       fans: [...this.fans],
       portals: [...this.portals],
+      crumbles: this.crumbles.map((c) => {
+        const fall = c.t - CRUMBLE_DELAY;
+        return {
+          shake: c.t < 0 ? 0 : Math.min(1, c.t / CRUMBLE_DELAY),
+          drop: fall > 0 ? 0.5 * GRAVITY * (fall * DT) ** 2 : 0,
+        };
+      }),
+      conveyors: [...this.conveyors],
       recording: rec
         ? { progress: rec.length / rec.capacity, secondsLeft: (rec.capacity - rec.length) / TICK_RATE }
         : null,
@@ -806,4 +906,15 @@ function onPortal(def: PortalDef, pad: Vec3, w: Vec3): boolean {
 function doorPos(def: DoorDef, open: number): Vec3 {
   const travel = def.size.y + 0.1;
   return { x: def.center.x, y: def.center.y - travel * smooth(open), z: def.center.z };
+}
+
+/** True when a foot point stands on the top face of a box-shaped def (with horizontal slack). */
+function onTop(def: { center: Vec3; size: Vec3 }, w: Vec3, slack: number): boolean {
+  const top = def.center.y + def.size.y / 2;
+  return (
+    Math.abs(w.x - def.center.x) < def.size.x / 2 + slack &&
+    Math.abs(w.z - def.center.z) < def.size.z / 2 + slack &&
+    w.y > top - 0.2 &&
+    w.y < top + 0.3
+  );
 }

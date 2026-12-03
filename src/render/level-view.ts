@@ -46,6 +46,8 @@ export class LevelView {
   private readonly platforms: THREE.Object3D[] = [];
   private readonly plates: { pad: THREE.Mesh; mat: THREE.MeshStandardMaterial; glow: number }[] = [];
   private readonly pads: { top: THREE.Object3D; arrows: THREE.Object3D; squash: number }[] = [];
+  private readonly crumbles: { mesh: THREE.Object3D; base: THREE.Vector3 }[] = [];
+  private readonly belts: { arrows: THREE.Object3D[]; len: number; dir: THREE.Vector2; mat: THREE.MeshStandardMaterial; phase: number }[] = [];
   private readonly portals: { swirls: THREE.Object3D[]; mat: THREE.MeshStandardMaterial; power: number }[] = [];
   private readonly fans: {
     rotor: THREE.Object3D;
@@ -193,11 +195,68 @@ export class LevelView {
 
     for (const f of def.fans) this.buildFan(root, f);
     for (const pt of def.portals) this.buildPortal(root, pt);
+    for (const c of def.crumbles) this.buildCrumble(root, c);
+    for (const c of def.conveyors) this.buildBelt(root, c);
 
     this.goal = this.buildGoal(root);
 
     this.player = makeActor('player');
     root.add(this.player.root);
+  }
+
+  /** A cracked sandstone tile: looks fragile on purpose. */
+  private buildCrumble(root: THREE.Group, c: LevelDef['crumbles'][number]): void {
+    const g = new THREE.Group();
+    const tile = new THREE.Mesh(new RoundedBoxGeometry(c.size.x - 0.06, c.size.y, c.size.z - 0.06, 2, 0.08), std(0xd9b98a, { flatShading: true }));
+    tile.castShadow = true;
+    tile.receiveShadow = true;
+    const crackMat = std(0x7a5a3a);
+    for (let k = 0; k < 3; k++) {
+      const crack = new THREE.Mesh(new THREE.BoxGeometry(c.size.x * (0.3 + k * 0.2), 0.02, 0.05), crackMat);
+      crack.position.set((k - 1) * 0.2, c.size.y / 2 + 0.005, (k - 1) * c.size.z * 0.25);
+      crack.rotation.y = 0.6 - k * 0.5;
+      tile.add(crack);
+    }
+    const under = new THREE.Mesh(new THREE.ConeGeometry(Math.min(c.size.x, c.size.z) * 0.45, 0.9, 5), std(PALETTE.rock, { flatShading: true }));
+    under.rotation.x = Math.PI;
+    under.position.y = -c.size.y / 2 - 0.45;
+    g.add(tile, under);
+    g.position.set(c.center.x, c.center.y, c.center.z);
+    root.add(g);
+    this.crumbles.push({ mesh: g, base: new THREE.Vector3(c.center.x, c.center.y, c.center.z) });
+  }
+
+  /** Conveyor belt: dark rubber, end rollers, and chevrons that slide in the belt's direction. */
+  private buildBelt(root: THREE.Group, c: LevelDef['conveyors'][number]): void {
+    const tint = PALETTE.links[c.link % PALETTE.links.length]!;
+    const g = new THREE.Group();
+    g.position.set(c.center.x, c.center.y, c.center.z);
+    const belt = new THREE.Mesh(new RoundedBoxGeometry(c.size.x, c.size.y, c.size.z, 2, 0.08), std(0x3c3650, { roughness: 0.9 }));
+    belt.castShadow = true;
+    belt.receiveShadow = true;
+    g.add(belt);
+    this.cameraBlockers.push(belt);
+    const along = Math.abs(c.vel.x) > Math.abs(c.vel.z) ? 'x' : 'z';
+    const len = along === 'x' ? c.size.x : c.size.z;
+    const width = along === 'x' ? c.size.z : c.size.x;
+    const dir = new THREE.Vector2(c.vel.x, c.vel.z).normalize();
+    const mat = std(tint, { emissive: tint, emissiveIntensity: 0.6 });
+    const arrows: THREE.Object3D[] = [];
+    const n = Math.max(2, Math.floor(len / 1.2));
+    for (let k = 0; k < n; k++) {
+      const a = new THREE.Mesh(new THREE.ConeGeometry(width * 0.22, 0.5, 3), mat);
+      a.rotation.x = -Math.PI / 2; // lie flat, pointing along -z before the group turn
+      a.scale.set(1, 1, 0.25);
+      const holder = new THREE.Group();
+      holder.rotation.y = Math.atan2(-dir.x, -dir.y);
+      holder.add(a);
+      holder.userData.k = k / n;
+      holder.position.y = c.size.y / 2 + 0.02;
+      arrows.push(holder);
+      g.add(holder);
+    }
+    root.add(g);
+    this.belts.push({ arrows, len, dir, mat, phase: 0 });
   }
 
   /** A pair of glowing gates; each pad has a floor disc and an arch. */
@@ -558,6 +617,29 @@ export class LevelView {
         a.position.y = 0.55 + ((k * 0.42 + time * 0.9) % 1.26);
         a.scale.setScalar(1 - ((k * 0.42 + time * 0.9) % 1.26) / 1.6);
       });
+    }
+
+    curr.crumbles.forEach((c, i) => {
+      const t = this.crumbles[i];
+      if (!t) return;
+      const p = P.crumbles[i] ?? c;
+      const jitter = c.shake > 0 && c.drop === 0 ? Math.sin(time * 70 + i) * 0.04 * c.shake : 0;
+      t.mesh.position.set(t.base.x + jitter, t.base.y - lerp(p.drop, c.drop, a), t.base.z - jitter);
+      t.mesh.visible = c.drop < 40;
+    });
+
+    for (let i = 0; i < this.belts.length; i++) {
+      const b = this.belts[i]!;
+      const on = curr.conveyors[i] === true;
+      const speed = Math.hypot(this.def.conveyors[i]!.vel.x, this.def.conveyors[i]!.vel.z);
+      if (on) b.phase = (b.phase + (dt * speed) / b.len) % 1;
+      b.mat.emissiveIntensity = on ? 1.2 : 0.25;
+      for (const h of b.arrows) {
+        const u = ((h.userData.k as number) + b.phase) % 1;
+        const off = (u - 0.5) * (b.len - 0.6);
+        h.position.x = b.dir.x * off;
+        h.position.z = b.dir.y * off;
+      }
     }
 
     for (let i = 0; i < this.portals.length; i++) {

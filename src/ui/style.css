@@ -578,6 +578,10 @@ body.touch #hud-hint {
   gap: 8px;
 }
 
+#hud-bar button[hidden] {
+  display: none;
+}
+
 #hud-bar button {
   pointer-events: auto;
   border: 0;
@@ -598,7 +602,8 @@ body.touch #hud-echo {
 
 /* ---------------------------------------------------------------- sharing */
 
-#share-url {
+#share-url,
+#progress-url {
   display: block;
   width: 100%;
   margin-top: 14px;
@@ -610,7 +615,8 @@ body.touch #hud-echo {
   background: #fff;
 }
 
-#share-url[hidden] {
+#share-url[hidden],
+#progress-url[hidden] {
   display: none;
 }
 
@@ -754,6 +760,9 @@ body.touch #hud-echo {
 }
 
 .ed-color {
+  color: #2a2440;
+  font-size: 16px;
+  font-weight: 800;
   width: 36px;
   height: 36px;
   border-radius: 50%;

@@ -50,6 +50,7 @@ const FALL_LIMIT_Y = -25;
 const GOAL_RADIUS = 1.0;
 /** Updraft: vertical speed approaches a target that falls to zero at the column top (a stable hover). */
 const FAN_LIFT = 7;
+const CRUMBLE_SEAM = 0.06; // m of collider overlap that closes the 0.1 m visual gap between tiles
 const FAN_ACCEL = 40;
 /** Distance below the top over which the target speed eases from FAN_LIFT to 0. */
 const FAN_EASE = 1.0;
@@ -191,8 +192,10 @@ export class Sim {
       const body = world.createRigidBody(
         RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(c.center.x, c.center.y, c.center.z),
       );
+      // Why the margin: tiles are drawn with a visible seam, but a real gap between colliders can
+      // snag the character controller on the next tile's edge (stuck → the tile drops under you).
       const collider = world.createCollider(
-        RAPIER.ColliderDesc.cuboid(c.size.x / 2, c.size.y / 2, c.size.z / 2).setFriction(0.9),
+        RAPIER.ColliderDesc.cuboid(c.size.x / 2 + CRUMBLE_SEAM, c.size.y / 2, c.size.z / 2 + CRUMBLE_SEAM).setFriction(0.9),
         body,
       );
       this.crumbles.push({ def: c, body, collider, t: -1 });

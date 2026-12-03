@@ -133,6 +133,21 @@ try {
   await mp.screenshot({ path: `${out}/6-phone.png` });
   await phone.close();
 
+  // Stuck → the solution button appears → watch the built-in solution to the end.
+  await page.goto(url('level=2&autostart'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.waitForTimeout(500);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('KeyK');
+    await page.waitForTimeout(400);
+  }
+  await page.waitForSelector('#solution-btn:not([hidden])', { timeout: 10000 });
+  await page.click('#solution-btn');
+  await page.waitForFunction(() => window.__echo.game.debugState().watching, null, { timeout: 10000 });
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${out}/solution.png` });
+  await page.waitForFunction(() => window.__echo.game.debugState().phase === 'complete', null, { timeout: 120000 });
+
   // Level editor: open from the title bar, place a plate, test-run the starter map to the
   // goal, share it, then open the link as a friend would.
   await page.goto(url('level=1'));

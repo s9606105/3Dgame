@@ -40,6 +40,7 @@
       </aside>
 
       <nav id="hud-bar">
+        <button id="solution-btn" type="button" hidden aria-label="看這一關的解法">看解法</button>
         <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
         <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
       </nav>
@@ -99,8 +100,11 @@
         <div id="level-list"></div>
         <div class="actions">
           <button id="levels-editor" type="button">關卡編輯器</button>
+          <button id="progress-backup" type="button" class="secondary">備份進度</button>
           <button id="levels-close" type="button" class="secondary">返回</button>
         </div>
+        <p class="note" id="progress-note">進度存在這個瀏覽器裡。按「備份進度」得到一個連結，在新手機或清除資料後打開它就能還原。</p>
+        <input id="progress-url" type="text" readonly hidden aria-label="進度備份連結" />
       </div>
     </section>
 

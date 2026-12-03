@@ -140,7 +140,42 @@ try {
   await mp.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await mp.waitForTimeout(1500);
   await mp.screenshot({ path: `${out}/6-phone.png` });
+  // Crate level: the 拿 button only shows where there are crates.
+  await mp.goto(url('level=51&autostart&touch'));
+  await mp.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await mp.waitForTimeout(1500);
+  if (await mp.isHidden('.btn-grab')) errors.push('touch: grab button hidden on a crate level');
+  await mp.screenshot({ path: `${out}/6-phone-crates.png` });
   await phone.close();
+
+  // Community gallery: GitHub answered with one approved level (stubbed, so the test does not
+  // depend on the network); play it from the list.
+  const gallery = JSON.parse(readFileSync(new URL('../src/game/gallery.json', import.meta.url), 'utf8'));
+  await page.route('https://api.github.com/**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ title: '[關卡] 測試投稿', body: `#L=${gallery[0].code}`, html_url: 'https://github.com/s9606105/3Dgame/issues/1', user: { login: 'tester' } }]),
+    }),
+  );
+  await page.goto(url('level=1'));
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
+  await page.evaluate(() => localStorage.removeItem('echo-isles:gallery:v1'));
+  await page.click('#gallery-btn');
+  await page.waitForSelector('#gallery-list .level-grid button');
+  const galleryNames = await page.locator('#gallery-list .g-name').allTextContents();
+  if (!galleryNames.includes('測試投稿') || galleryNames.length !== gallery.length + 1) errors.push(`gallery: unexpected list ${galleryNames}`);
+  await page.screenshot({ path: `${out}/gallery.png` });
+  await page.locator('#gallery-list button').first().click();
+  await page.waitForFunction(() => window.__echo.game.debugState().custom === 'link', null, { timeout: 30000 });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${out}/gallery-play.png` });
+
+  // Daily challenge from the link; it plays even though the level is not unlocked.
+  await page.goto(url('daily'));
+  await page.waitForFunction(() => window.__echo?.game.debugState().daily >= 1, null, { timeout: 30000 });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${out}/daily.png` });
 
   // Stuck → the solution button appears → watch the built-in solution to the end.
   await page.goto(url('level=2&autostart'));
@@ -189,7 +224,7 @@ try {
   await friend.screenshot({ path: `${out}/editor-friend.png` });
   await friend.close();
 
-  for (const lvl of [3, 9, 15, 19, 25, 30, 35, 36, 38, 40, 43, 45, 46, 49, 50]) {
+  for (const lvl of [3, 9, 15, 19, 25, 30, 35, 36, 38, 40, 43, 45, 46, 49, 50, 51, 52, 53, 54, 55]) {
     await page.goto(url(`level=${lvl}&autostart`));
     await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
     await page.waitForTimeout(1500);

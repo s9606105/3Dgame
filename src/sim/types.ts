@@ -18,9 +18,11 @@ export interface InputFrame {
   moveZ: number;
   /** Jump button held this tick (edge detection happens inside the sim). */
   jump: boolean;
+  /** Grab / drop button held this tick (edge-detected like jump). Absent = not held. */
+  grab?: boolean;
 }
 
-export const NO_INPUT: Readonly<InputFrame> = Object.freeze({ moveX: 0, moveZ: 0, jump: false });
+export const NO_INPUT: Readonly<InputFrame> = Object.freeze({ moveX: 0, moveZ: 0, jump: false, grab: false });
 
 export type SimEventType =
   | 'jump'
@@ -41,6 +43,9 @@ export type SimEventType =
   | 'echoFull'
   | 'echoDelete'
   | 'fall'
+  | 'grab'
+  | 'drop'
+  | 'grabDeny'
   | 'complete';
 
 export interface SimEvent {
@@ -59,6 +64,8 @@ export interface ActorPose {
   /** Horizontal speed in m/s, drives walk animation. */
   speed: number;
   grounded: boolean;
+  /** Index of the box carried overhead, or -1 / absent for none. */
+  held?: number;
 }
 
 export interface EchoView extends ActorPose {
@@ -74,6 +81,11 @@ export interface BodyView {
   z: number;
 }
 
+export interface BoxView extends BodyView {
+  /** Being carried by the player or an echo. */
+  held: boolean;
+}
+
 /** Everything the renderer needs for one tick. Plain data, safe to keep two of. */
 export interface Snapshot {
   tick: number;
@@ -81,7 +93,7 @@ export interface Snapshot {
   epoch: number;
   player: ActorPose & { vy: number };
   echoes: EchoView[];
-  boxes: BodyView[];
+  boxes: BoxView[];
   doors: { y: number; open: number }[];
   platforms: BodyView[];
   plates: boolean[];

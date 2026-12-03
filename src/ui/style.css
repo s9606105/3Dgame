@@ -275,7 +275,8 @@ kbd {
   color: #5a5272;
 }
 
-.card button {
+.card button,
+.card a.button-link {
   pointer-events: auto;
   border: 0;
   border-radius: 999px;
@@ -487,6 +488,17 @@ body.touch #hud-hint {
   font-size: 13px;
 }
 
+.btn-grab {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 15px;
+  background: rgba(93, 190, 242, 0.5);
+}
+
+body:not(.has-boxes) .btn-grab {
+  display: none;
+}
+
 /* ---------------------------------------------------------------- menus */
 
 .actions {
@@ -496,7 +508,8 @@ body.touch #hud-hint {
   flex-wrap: wrap;
 }
 
-.card button.secondary {
+.card button.secondary,
+.card a.button-link.secondary {
   background: #fff;
   color: #6a55b8;
   border: 2px solid #ddd3f3;
@@ -682,7 +695,8 @@ body.touch #hud-echo {
 }
 
 .ed-btn.primary,
-#ed-share.ready {
+#ed-share.ready,
+#ed-submit.ready {
   color: #fff;
   background: linear-gradient(135deg, #ff9f43, #ff6fae);
 }
@@ -936,4 +950,53 @@ body.touch #hud-echo {
   .char-blurb {
     display: none;
   }
+}
+
+body:not(.has-boxes) .box-key {
+  display: none;
+}
+
+#hud-goals {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffd27a;
+  text-shadow: 0 1px 4px rgba(30, 20, 60, 0.6);
+}
+
+.stars {
+  color: #ffb300;
+  letter-spacing: 1px;
+}
+
+#complete-stars {
+  font-size: 30px;
+  margin: 4px 0 2px;
+}
+
+#complete-stars .miss {
+  color: #d8d2ea;
+}
+
+#complete-goals {
+  font-size: 13px;
+  color: #6b6480;
+  margin: 0 0 10px;
+}
+
+a.button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.card .level-grid button .g-name {
+  display: block;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+#gallery-list + .actions {
+  margin-top: 18px;
 }

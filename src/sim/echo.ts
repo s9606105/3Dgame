@@ -11,8 +11,14 @@
 
 import type { ActorPose } from './types';
 
-/** Floats stored per tick: x, y, z, yaw, speed, grounded(0|1). */
-const STRIDE = 6;
+/** Floats stored per tick: x, y, z, yaw, speed, grounded(0|1), held box (-1 none), face x, face z. */
+const STRIDE = 9;
+
+/** Facing direction used to place a dropped box. Unit length, axis-aligned or diagonal. */
+export interface Face {
+  x: number;
+  z: number;
+}
 
 export class EchoTrack {
   private readonly data: Float64Array;
@@ -40,9 +46,12 @@ export class EchoTrack {
    * @return {void}
    * Time: O(1) / Space: O(1)
    */
-  push(pose: ActorPose): void {
+  push(pose: ActorPose, face: Face = { x: 0, z: -1 }): void {
     if (this.full) return;
     const o = this.count * STRIDE;
+    this.data[o + 6] = pose.held ?? -1;
+    this.data[o + 7] = face.x;
+    this.data[o + 8] = face.z;
     this.data[o] = pose.x;
     this.data[o + 1] = pose.y;
     this.data[o + 2] = pose.z;
@@ -70,6 +79,17 @@ export class EchoTrack {
     // A frozen echo stands still even if it was running on its last recorded tick.
     out.speed = tick < this.count ? this.data[o + 4]! : 0;
     out.grounded = this.data[o + 5] === 1;
+    out.held = this.data[o + 6]!;
     return out;
+  }
+
+  /**
+   * Facing recorded at a tick (clamped like sample()).
+   * @param {number} tick
+   * @return {Face}
+   */
+  face(tick: number): Face {
+    const o = Math.min(Math.max(tick, 0), this.count - 1) * STRIDE;
+    return { x: this.data[o + 7]!, z: this.data[o + 8]! };
   }
 }

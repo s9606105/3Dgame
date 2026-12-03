@@ -20,6 +20,7 @@
       <header id="hud-top">
         <div id="hud-island">第一座島</div>
         <h1 id="hud-title"></h1>
+        <div id="hud-goals" hidden></div>
         <p id="hud-hint"></p>
       </header>
 
@@ -35,12 +36,14 @@
       </div>
 
       <aside id="hud-keys">
-        <div><kbd>WASD</kbd> 移動　<kbd>空白</kbd> 跳躍　<kbd>滑鼠</kbd> / <kbd>Q</kbd><kbd>E</kbd> 轉鏡頭</div>
+        <div><kbd>WASD</kbd> 移動　<kbd>空白</kbd> 跳躍　<kbd>滑鼠</kbd> / <kbd>Q</kbd><kbd>E</kbd> 轉鏡頭<span class="box-key">　<kbd>G</kbd> 拿起 / 放下箱子</span></div>
         <div><kbd>R</kbd> 錄製 / 停止　<kbd>F</kbd> 回溯　<kbd>X</kbd> 刪除回聲　<kbd>K</kbd> 重來　<kbd>L</kbd> 關卡　<kbd>M</kbd> 靜音</div>
       </aside>
 
       <nav id="hud-bar">
         <button id="solution-btn" type="button" hidden aria-label="看這一關的解法">看解法</button>
+        <button id="daily-hud-btn" type="button" aria-label="每日挑戰">每日</button>
+        <button id="gallery-hud-btn" type="button" aria-label="玩家關卡庫">關卡庫</button>
         <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
         <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
         <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
@@ -56,10 +59,13 @@
         <p class="lead">錄下自己的 8 秒，讓過去的你成為現在的你最好的夥伴。</p>
         <div class="actions">
           <button id="start-btn" type="button">開始遊戲</button>
+          <button id="daily-btn" type="button" class="secondary">每日挑戰</button>
           <button id="levels-btn" type="button" class="secondary">選擇關卡</button>
+          <button id="gallery-btn" type="button" class="secondary">玩家關卡庫</button>
           <button id="character-btn" type="button" class="secondary">選擇角色</button>
           <button id="editor-btn" type="button" class="secondary">關卡編輯器</button>
         </div>
+        <p class="note" id="daily-note"></p>
         <ul class="how">
           <li><b>R</b> 開始錄製：世界回到起點，你的動作會被記錄 8 秒。</li>
           <li>錄完後回聲會重播你的動作，可以替你踩住壓力板，或讓你踩著它跳高。</li>
@@ -73,6 +79,8 @@
       <div class="card">
         <p class="kicker" id="complete-kicker">通關</p>
         <h2 id="complete-title"></h2>
+        <div id="complete-stars" class="stars" hidden></div>
+        <p id="complete-goals" hidden></p>
         <p class="lead" id="complete-stats"></p>
         <div class="actions">
           <button id="next-btn" type="button">下一關</button>
@@ -99,6 +107,7 @@
       <div class="card wide">
         <p class="kicker">LEVELS</p>
         <h2 class="small">選擇關卡</h2>
+        <p class="note" id="levels-stars"></p>
         <div id="level-list"></div>
         <div class="actions">
           <button id="levels-editor" type="button">關卡編輯器</button>
@@ -107,6 +116,21 @@
         </div>
         <p class="note" id="progress-note">進度存在這個瀏覽器裡。按「備份進度」得到一個連結，在新手機或清除資料後打開它就能還原。</p>
         <input id="progress-url" type="text" readonly hidden aria-label="進度備份連結" />
+      </div>
+    </section>
+
+    <section id="gallery-screen" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">GALLERY</p>
+        <h2 class="small">玩家關卡庫</h2>
+        <p class="note">大家用關卡編輯器做的關卡。投稿後由版主試玩，通過的關卡會出現在這裡。</p>
+        <p class="note" id="gallery-status"></p>
+        <div id="gallery-list"></div>
+        <div class="actions">
+          <button id="gallery-make" type="button">我也來做一關</button>
+          <a id="gallery-all" class="button-link secondary" target="_blank" rel="noopener">在 GitHub 看全部</a>
+          <button id="gallery-close" type="button" class="secondary">關閉</button>
+        </div>
       </div>
     </section>
 
@@ -147,6 +171,7 @@
         <button id="ed-clear" type="button" class="ed-btn">重新開始</button>
         <button id="ed-play" type="button" class="ed-btn primary">▶ 試玩</button>
         <button id="ed-share" type="button" class="ed-btn">分享</button>
+        <button id="ed-submit" type="button" class="ed-btn">投稿</button>
       </header>
       <div class="ed-body">
         <aside class="ed-side">

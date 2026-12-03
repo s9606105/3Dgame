@@ -91,6 +91,12 @@ export class Bot {
     };
   }
 
+  /** Presses and releases the grab button (pick up / set down). */
+  grab(): void {
+    this.run(1, () => ({ moveX: 0, moveZ: 0, jump: false, grab: true }));
+    this.run(1, () => ({ moveX: 0, moveZ: 0, jump: false, grab: false }));
+  }
+
   /** Idle until the active recording finishes on its own. */
   finishRecording(): void {
     this.run(2000, () => ({ moveX: 0, moveZ: 0, jump: false }), () => !this.sim.isRecording);

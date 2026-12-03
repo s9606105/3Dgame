@@ -15,7 +15,7 @@ import { CameraRig } from '../render/camera-rig';
 import { Fx } from '../render/fx';
 import { LevelView } from '../render/level-view';
 import { PALETTE, Stage } from '../render/stage';
-import { type CustomLevel, compile } from '../sim/custom';
+import { type CustomLevel, compile, decodeLevel } from '../sim/custom';
 import { LEVELS, type LevelDef } from '../sim/levels';
 import {
   type InputLog,
@@ -32,9 +32,12 @@ import type { ActorPose, SimEvent, Snapshot } from '../sim/types';
 import { setCharacter } from '../render/characters';
 import { CharacterSelect } from '../ui/character-select';
 import { Editor } from '../ui/editor';
+import type { GalleryScreen } from '../ui/gallery-screen';
 import { Hud } from '../ui/hud';
 import { LevelSelect } from '../ui/level-select';
 import { Progress } from '../ui/progress';
+import { starText, targetsFor } from '../sim/stars';
+import { type Daily, DailyLog, dailyFor, shareText } from './daily';
 
 export const TIER_KEY = 'echo-isles-quality-tier';
 const MAX_FRAME = 0.25; // seconds; avoids a spiral of death after a background tab
@@ -84,6 +87,9 @@ export class Game {
   private beforeEditor: Phase = 'title';
   /** A level from a link, waiting on its intro card. */
   private offered: CustomLevel | null = null;
+  /** Set while playing today's daily challenge. */
+  private daily: Daily | null = null;
+  readonly dailyLog = DailyLog.load();
 
   constructor(
     private readonly stage: Stage,
@@ -94,7 +100,17 @@ export class Game {
     private readonly levels: LevelSelect,
     private readonly editor: Editor,
     private readonly characters: CharacterSelect,
+    private readonly gallery: GalleryScreen,
   ) {
+    gallery.onPlay = (code) => void this.playFromGallery(code);
+    gallery.onMake = () => {
+      if (this.phase === 'menu') this.phase = 'playing';
+      this.openEditor();
+    };
+    gallery.onClose = () => {
+      if (this.phase === 'title') $('title-screen').hidden = false;
+      if (this.phase === 'menu') this.phase = this.sim.status === 'complete' ? 'complete' : 'playing';
+    };
     characters.onPick = (id) => {
       setCharacter(id);
       this.view.refreshCharacter();
@@ -124,9 +140,10 @@ export class Game {
     window.addEventListener('resize', () => stage.resize());
   }
 
-  async loadLevel(index: number, watch: InputLog | null = null, kind: 'friend' | 'solution' = 'friend'): Promise<void> {
+  async loadLevel(index: number, watch: InputLog | null = null, kind: 'friend' | 'solution' = 'friend', daily: Daily | null = null): Promise<void> {
     if (this.loading) return;
     this.custom = null;
+    this.daily = watch ? null : daily;
     const next = (index + LEVELS.length) % LEVELS.length;
     if (next !== this.levelIndex || this.levelStartedAt === 0) {
       this.struggles = 0;
@@ -162,11 +179,14 @@ export class Game {
       this.monitor.reset();
       this.target.set(def.spawn.x, def.spawn.y, def.spawn.z);
       this.rig.reset(this.target, def.spawnYaw);
+      document.body.classList.toggle('has-boxes', def.boxes.length > 0);
       this.hud.setLevel(def, this.levelIndex, LEVELS.length);
+      this.hud.setGoals(this.custom || watch ? null : (this.daily ? `每日挑戰 #${this.daily.day}　` : '') + this.goalLine(def.id));
       this.hud.update(this.curr, def.maxEchoes);
       $('complete-screen').hidden = true;
       if (this.phase !== 'title') this.phase = 'playing';
       if (this.driver) this.hud.banner(this.watchKind === 'solution' ? '解法回放：看回聲怎麼分工' : '回放中：朋友的通關', 2400);
+      else if (this.daily) this.hud.banner(`每日挑戰 #${this.daily.day}：${def.name}`, 2400);
       else if (this.ghostFor(this.levelIndex)) this.hud.banner(`挑戰：${this.challengeSecs()} 秒內到終點`, 2200);
       if (!this.custom) {
         const url = new URL(location.href);
@@ -175,6 +195,59 @@ export class Game {
       }
     } finally {
       this.loading = false;
+    }
+  }
+
+  /** "★ 最多 1 個回聲 · ☆ 25 秒內" with earned targets filled in. */
+  private goalLine(id: string): string | null {
+    const t = targetsFor(id);
+    if (!t) return null;
+    const s = this.progress.stars(id);
+    const echoGoal = t.echoes === 0 ? '不用回聲' : `最多 ${t.echoes} 個回聲`;
+    return `${s.echoStar ? '★' : '☆'} ${echoGoal}　${s.timeStar ? '★' : '☆'} ${t.seconds} 秒內`;
+  }
+
+  /** Today's level, same for everyone; playable even if not yet unlocked. */
+  playDaily(): void {
+    if (this.phase === 'editor') return;
+    const d = dailyFor(new Date());
+    this.levels.close();
+    for (const id of ['complete-screen', 'custom-screen', 'challenge-screen']) $(id).hidden = true;
+    if (this.phase === 'title') this.start();
+    this.phase = 'playing';
+    void this.loadLevel(d.levelIndex, null, 'friend', d);
+  }
+
+  /** One line for the title card: today's daily and the streak. */
+  dailySummary(): string {
+    const d = dailyFor(new Date());
+    const r = this.dailyLog.get(d.day);
+    const streak = this.dailyLog.streak(d.day);
+    const def = LEVELS[d.levelIndex]!;
+    const head = `今日挑戰 #${d.day}：第 ${def.id} 關「${def.name}」`;
+    const done = r ? `，已完成 ${starText(r.stars)}` : '';
+    return head + done + (streak > 1 ? `，連續 ${streak} 天` : '');
+  }
+
+  openGallery(): void {
+    if (this.phase === 'editor') return;
+    if (this.phase === 'playing') this.phase = 'menu';
+    this.levels.close();
+    $('title-screen').hidden = true;
+    this.gallery.open();
+  }
+
+  private async playFromGallery(code: string): Promise<void> {
+    try {
+      const lv = await decodeLevel(code);
+      if (this.phase === 'title') this.start();
+      this.phase = 'playing';
+      $('complete-screen').hidden = true;
+      await this.playCustom(lv, 'link');
+    } catch (err) {
+      console.warn('gallery level rejected', err);
+      this.hud.banner('這一關的資料壞掉了，換一關試試');
+      this.openGallery();
     }
   }
 
@@ -313,7 +386,7 @@ export class Game {
         else this.openLevels();
         continue;
       }
-      if (this.levels.isOpen || this.characters.isOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
+      if (this.levels.isOpen || this.characters.isOpen || this.gallery.isOpen || !$('challenge-screen').hidden || !$('custom-screen').hidden) continue;
       if (this.phase === 'title') {
         this.start();
         continue;
@@ -330,7 +403,7 @@ export class Game {
           break;
         case 'restartLevel':
           if (this.custom) void this.playCustom(this.custom.lv, this.custom.source);
-          else void this.loadLevel(this.levelIndex);
+          else void this.loadLevel(this.levelIndex, null, 'friend', this.daily);
           break;
         case 'next':
           this.next();
@@ -421,6 +494,17 @@ export class Game {
         case 'fall':
           this.hud.banner('掉下去了，回到起點');
           break;
+        case 'grab':
+          this.audio.play('plateOn');
+          if (at) this.fx.burst(0xc98f4f, at.x, at.y, at.z, 8, 1.6, 0.4);
+          break;
+        case 'drop':
+          this.audio.play('land');
+          break;
+        case 'grabDeny':
+          this.audio.play('deny');
+          this.hud.banner(this.curr.player.held !== undefined && this.curr.player.held >= 0 ? '前面放不下' : '附近沒有箱子');
+          break;
         case 'complete':
           this.onComplete();
           break;
@@ -498,6 +582,8 @@ export class Game {
     $('complete-stats').textContent = stats;
     $('next-btn').textContent = nextLabel;
     $('share-btn').hidden = !share;
+    $('complete-stars').hidden = true;
+    $('complete-goals').hidden = true;
     $('share-btn').textContent = '分享挑戰連結';
     $('share-url').hidden = true;
     this.nextAction = next;
@@ -538,7 +624,7 @@ export class Game {
    * Encodes this session as a link and hands it to the share sheet or the clipboard.
    * Falls back to showing the link in a text box when neither is allowed.
    */
-  async share(): Promise<void> {
+  async share(customText?: string): Promise<void> {
     if (!this.rec.shareable) {
       this.hud.banner('這一輪太長了，無法做成連結');
       return;
@@ -546,14 +632,15 @@ export class Game {
     const code = await encodeReplay(this.rec.snapshot());
     const url = `${location.origin}${location.pathname}?level=${this.levelIndex + 1}#r=${code}`;
     const def = this.sim.level;
-    const text = `我用 ${(this.curr.tick / 60).toFixed(1)} 秒通過了回聲島「${def.name}」，來挑戰我！`;
+    const text = customText ?? `我用 ${(this.curr.tick / 60).toFixed(1)} 秒通過了回聲島「${def.name}」，來挑戰我！`;
     try {
       if (this.input.isTouch && navigator.share) {
         await navigator.share({ title: '回聲島挑戰', text, url });
         return;
       }
-      await navigator.clipboard.writeText(url);
-      this.hud.banner('挑戰連結已複製，貼給朋友吧');
+      // Desktop: text and link together, so a paste into a chat carries both.
+      await navigator.clipboard.writeText(customText ? `${text}\n${url}` : url);
+      this.hud.banner(customText ? '成績和挑戰連結已複製，貼給朋友吧' : '挑戰連結已複製，貼給朋友吧');
     } catch {
       const box = $('share-url') as HTMLInputElement;
       box.value = url;
@@ -596,7 +683,18 @@ export class Game {
       );
       return;
     }
-    const rec = this.progress.record(def.id, secs);
+    if (this.daily) {
+      this.onDailyComplete(this.daily, secs);
+      return;
+    }
+    const before = this.progress.stars(def.id);
+    const rec = this.progress.record(def.id, secs, this.curr.echoes.length);
+    const after = this.progress.stars(def.id);
+    const t = targetsFor(def.id);
+    const run = {
+      echo: t !== null && this.curr.echoes.length <= t.echoes,
+      time: t !== null && Math.round(secs * 10) / 10 <= t.seconds,
+    };
     const vs = this.ghostFor(this.levelIndex) ? this.challenge!.result.ticks / 60 : null;
     const nextDef = LEVELS[this.levelIndex + 1];
     const last = nextDef === undefined;
@@ -614,6 +712,48 @@ export class Game {
         stats = `你 ${secs.toFixed(1)} 秒，朋友 ${vs.toFixed(1)} 秒。${secs < vs ? `快了 ${d} 秒！` : secs === vs ? '分毫不差！' : `慢了 ${d} 秒，再試一次？`}`;
       }
       this.showComplete(kicker, def.name, stats, last ? '從頭再玩' : islandDone ? '前往下一座島' : '下一關', () => void this.loadLevel(this.levelIndex + 1), true);
+      if (t) {
+        // This run's stars, so a slow retry does not look like it earned the star from last time.
+        const got = 1 + (run.echo ? 1 : 0) + (run.time ? 1 : 0);
+        const el = $('complete-stars');
+        el.replaceChildren(document.createTextNode('★'.repeat(got)), Object.assign(document.createElement('span'), { className: 'miss', textContent: '★'.repeat(3 - got) }));
+        el.hidden = false;
+        const gained = after.count - before.count;
+        $('complete-goals').textContent =
+          `${run.echo ? '✓' : '✗'} 最多 ${t.echoes} 個回聲（你用了 ${used} 個）　${run.time ? '✓' : '✗'} ${t.seconds} 秒內` +
+          (gained > 0 ? `　·　這關新拿到 ${gained} 顆星，目前 ${starText(after.count)}` : `　·　這關最佳 ${starText(after.count)}`);
+        $('complete-goals').hidden = false;
+        this.hud.setGoals(this.goalLine(def.id));
+      }
+    }, 900);
+  }
+
+  /**
+   * Daily clears go to the daily log, not to level progress: the daily can be a level the player
+   * has not unlocked, and clearing it there must not skip the islands before it.
+   */
+  private onDailyComplete(d: Daily, secs: number): void {
+    const def = this.sim.level;
+    const used = this.curr.echoes.length;
+    const t = targetsFor(def.id);
+    const stars = 1 + (t && used <= t.echoes ? 1 : 0) + (t && Math.round(secs * 10) / 10 <= t.seconds ? 1 : 0);
+    const result = { secs, echoes: used, stars };
+    const improved = this.dailyLog.record(d.day, result);
+    const best = this.dailyLog.get(d.day)!;
+    const streak = this.dailyLog.streak(d.day);
+    window.setTimeout(() => {
+      const stats = `${used} 個回聲、${secs.toFixed(1)} 秒。${improved ? '' : `今天最佳 ${starText(best.stars)} ${best.secs.toFixed(1)} 秒。`}${streak > 1 ? `連續 ${streak} 天！` : '明天會換一關。'}`;
+      this.showComplete(`每日挑戰 #${d.day}`, def.name, stats, '再挑戰一次', () => this.playDaily(), true);
+      const el = $('complete-stars');
+      el.replaceChildren(document.createTextNode('★'.repeat(stars)), Object.assign(document.createElement('span'), { className: 'miss', textContent: '★'.repeat(3 - stars) }));
+      el.hidden = false;
+      if (t) {
+        $('complete-goals').textContent = `${t && used <= t.echoes ? '✓' : '✗'} 最多 ${t.echoes} 個回聲　${Math.round(secs * 10) / 10 <= t.seconds ? '✓' : '✗'} ${t.seconds} 秒內`;
+        $('complete-goals').hidden = false;
+      }
+      $('share-btn').textContent = '分享成績';
+      const text = shareText(d, def.id, best, streak);
+      this.shareAction = () => void this.share(text);
     }, 900);
   }
 
@@ -672,6 +812,7 @@ export class Game {
       watching: this.driver !== null,
       challenge: this.challenge ? { level: this.challenge.levelIndex, ticks: this.challenge.result.ticks } : null,
       custom: this.custom ? this.custom.source : null,
+      daily: this.daily?.day ?? null,
     };
   }
 }

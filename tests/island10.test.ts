@@ -15,7 +15,7 @@ const until = (bot: Bot, f: (s: Snapshot) => boolean, max = 900) => bot.run(max,
 describe('Island 10 (finale)', () => {
   it('there are at least 50 levels', () => {
     expect(LEVELS.length).toBeGreaterThanOrEqual(50);
-    expect(LEVELS.at(-1)!.id).toBe('10-5');
+    expect(LEVELS[49]!.id).toBe('10-5'); // append-only: progress codes are positional
   });
 
   it('10-1 一秒星門: echo lights the gate for you, then holds the door', () => {

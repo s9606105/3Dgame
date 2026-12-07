@@ -184,10 +184,36 @@ export const EN: Record<string, string> = {
   '（請不要改上面的連結。機器人會重跑這段重播來驗證成績，幾分鐘內會回覆名次。）':
     "(Please don't edit the link above. A bot re-runs this replay to verify the time and replies with your rank within a few minutes.)",
   '讀取排行榜中…': 'Loading leaderboard…',
-  '這關還沒有人上榜。過關後按「上榜」，你就是第一名！': 'Nobody is on this board yet. Clear the level and press "Post score" to be first!',
   '{s} 秒 · {n} 回聲': '{s} s · {n} echoes',
   ' · 舊版': ' · old',
   這筆成績是在舊版物理下驗證的: 'This time was verified under an older physics version',
+
+  // Score submission sheet and status
+  上傳到排行榜: 'Post to leaderboard',
+  '把這一輪的重播交給機器人驗證，通過後你的名字和時間會出現在這一關的排行榜上。':
+    "Hand this run's replay to a bot to verify. If it passes, your name and time appear on this level's leaderboard.",
+  '需要一個 GitHub 帳號（免費）。': 'You need a (free) GitHub account.',
+  '按下面的按鈕會打開 GitHub，標題和重播連結都已經填好。': 'The button below opens GitHub with the title and replay link already filled in.',
+  '在 GitHub 頁面按綠色的「Create」送出。': 'On GitHub, press the green "Create" button to send it.',
+  '機器人重跑你的重播（改不了假），大約 2～5 分鐘後上榜。進度可以在「排行榜」裡看。':
+    'A bot re-runs your replay (so it can\'t be faked) and posts it in about 2–5 minutes. Track it under "Leaderboard".',
+  '打開 GitHub 送出': 'Open GitHub to send',
+  '再打開一次 GitHub': 'Open GitHub again',
+  '送出了嗎？在 GitHub 按下「Create」之後，打開「排行榜」就能看到這筆投稿的驗證進度。':
+    'Sent it? After pressing "Create" on GitHub, open "Leaderboard" to follow the verification.',
+  '每筆成績都由機器人重跑重播驗證過，改不了假。過關後按「上傳到排行榜」（需要 GitHub 帳號）。':
+    'A bot re-runs every replay to verify it, so times can\'t be faked. Clear a level and press "Post to leaderboard" (needs a GitHub account).',
+  '參考：內建解法': 'Reference: built-in solution',
+  '這關還沒有玩家上榜。過關後按「上傳到排行榜」，你就是第一名！': 'No players on this board yet. Clear the level and press "Post to leaderboard" to be first!',
+  你的投稿: 'Your submissions',
+  '重新打開 GitHub': 'Reopen GitHub',
+  看機器人的回覆: "See the bot's reply",
+  'GitHub 上還沒看到，剛送出的話等一兩分鐘': 'not on GitHub yet; give it a minute or two if you just sent it',
+  'GitHub 上找不到，可能還沒按「Create」': 'not found on GitHub; maybe "Create" was never pressed',
+  '⏳ 機器人驗證中': '⏳ bot is verifying',
+  '✓ 已驗證': '✓ verified',
+  '✗ 沒通過驗證': '✗ failed verification',
+  暫時查不到狀態: "status unavailable right now",
 
   // Links
   '已還原 {n} 關的進度': 'Restored progress for {n} levels',
@@ -365,7 +391,6 @@ export const EN: Record<string, string> = {
   '刪除上一個回聲。': 'deletes the last echo.',
   '支援鍵盤滑鼠、手把與觸控（左半邊搖桿、右半邊轉鏡頭）。':
     'Keyboard and mouse, gamepad and touch (left half: stick, right half: camera).',
-  上榜: 'Post score',
   分享連結: 'Share link',
   '回報到 GitHub': 'Report on GitHub',
   複製紀錄: 'Copy diary',
@@ -386,8 +411,6 @@ export const EN: Record<string, string> = {
     'Levels made with the level editor. A moderator plays each submission, and approved ones appear here.',
   我也來做一關: 'Make one myself',
   '在 GitHub 看全部': 'See all on GitHub',
-  '每筆成績都由機器人重跑重播驗證過，改不了假。過關後按「上榜」投稿。':
-    'A bot re-runs every replay to verify it, so times can\'t be faked. Clear a level and press "Post score".',
   '在 GitHub 看投稿': 'See submissions on GitHub',
   '每個角色手感都一樣，只是外觀不同；你的回聲也會變成同一個角色。':
     'Every character handles the same; only the look differs. Your echoes take the same form.',

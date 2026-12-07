@@ -95,9 +95,28 @@
         <div class="actions">
           <button id="next-btn" type="button">下一關</button>
           <button id="share-btn" type="button" class="secondary">分享挑戰連結</button>
-          <button id="submit-btn" type="button" class="secondary" hidden>上榜</button>
+          <button id="submit-btn" type="button" class="secondary" hidden>上傳到排行榜</button>
         </div>
         <input id="share-url" type="text" readonly hidden aria-label="分享連結" />
+      </div>
+    </section>
+
+    <section id="submit-screen" class="screen" hidden>
+      <div class="card">
+        <p class="kicker">LEADERBOARD</p>
+        <h2 class="small">上傳到排行榜</h2>
+        <p class="lead">把這一輪的重播交給機器人驗證，通過後你的名字和時間會出現在這一關的排行榜上。</p>
+        <ol class="steps">
+          <li>需要一個 GitHub 帳號（免費）。</li>
+          <li>按下面的按鈕會打開 GitHub，標題和重播連結都已經填好。</li>
+          <li>在 GitHub 頁面按綠色的「Create」送出。</li>
+          <li>機器人重跑你的重播（改不了假），大約 2～5 分鐘後上榜。進度可以在「排行榜」裡看。</li>
+        </ol>
+        <p class="note" id="submit-note"></p>
+        <div class="actions">
+          <a id="submit-go" class="button-link" target="_blank" rel="noopener">打開 GitHub 送出</a>
+          <button id="submit-close" type="button" class="secondary">返回</button>
+        </div>
       </div>
     </section>
 
@@ -176,7 +195,8 @@
       <div class="card wide">
         <p class="kicker">LEADERBOARD</p>
         <h2 class="small">排行榜</h2>
-        <p class="note">每筆成績都由機器人重跑重播驗證過，改不了假。過關後按「上榜」投稿。</p>
+        <p class="note">每筆成績都由機器人重跑重播驗證過，改不了假。過關後按「上傳到排行榜」（需要 GitHub 帳號）。</p>
+        <div id="board-mine"></div>
         <label class="board-pick">關卡 <select id="board-level"></select></label>
         <p class="note" id="board-status"></p>
         <div id="board-list"></div>

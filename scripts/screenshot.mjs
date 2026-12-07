@@ -256,9 +256,18 @@ try {
   await page.goto(url('level=1'));
   await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.evaluate(() => localStorage.removeItem('echo-isles:board:v1'));
+  // 上傳到排行榜: the sheet explains the steps and carries a ready link (no pop-up to block).
+  await page.evaluate(() => window.__echo.game.submitRun());
+  await page.waitForSelector('#submit-screen:not([hidden])');
+  const go = await page.getAttribute('#submit-go', 'href');
+  if (!/^https:\/\/github\.com\/s9606105\/3Dgame\/issues\/new\?[\s\S]*EI[0-9a-z]{7}/.test(decodeURIComponent(go ?? ''))) errors.push(`submit: bad link ${go?.slice(0, 120)}`);
+  await page.screenshot({ path: `${out}/submit-sheet.png` });
+  await page.click('#submit-close');
+  await page.evaluate((u) => localStorage.setItem('echo-isles:submissions:v1', JSON.stringify([{ ref: 'EI0000abc', levelId: '1-1', secs: 9.5, at: Date.now(), url: u }])), go);
   await page.click('#board-btn');
   await page.waitForSelector('#board-list ol.board li');
-  const who = await page.locator('#board-list .who').allTextContents();
+  if (!(await page.isVisible('#board-mine ul.mine li'))) errors.push('board: pending submission not listed');
+  const who = await page.locator('#board-list li:not(.ref) .who').allTextContents();
   if (who.join('|') !== 'speedy|<b>x</b>') errors.push(`board: unexpected rows ${who}`);
   await page.screenshot({ path: `${out}/board.png` });
   await page.click('#board-close');

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BOARD_SIZE, emptyBoard, mergeScore, parseBoard, scoreSubmitUrl } from '../src/game/leaderboard';
+import { BOARD_SIZE, emptyBoard, mergeScore, parseBoard, scoreSubmitUrl, submissionRef, checkPending } from '../src/game/leaderboard';
 import { verifyScore } from '../src/game/verify-score';
 import { initPhysics } from '../src/sim/sim';
 import solutions from '../src/sim/solutions.json';
@@ -50,10 +50,30 @@ describe('parseBoard', () => {
 
 describe('scoreSubmitUrl', () => {
   it('opens a prefilled [成績] issue that carries the replay link', () => {
-    const u = new URL(scoreSubmitUrl('3-2', '測試', 'https://x/?level=12#r=abcDEF_-', 12.34));
+    const ref = submissionRef('abcDEF_-');
+    const u = new URL(scoreSubmitUrl('3-2', '測試', 'https://x/?level=12#r=abcDEF_-', 12.34, ref));
     expect(u.pathname).toMatch(/\/issues\/new$/);
     expect(u.searchParams.get('title')).toMatch(/^\[成績\] 3-2/);
     expect(u.searchParams.get('body')).toContain('#r=abcDEF_-');
+    expect(u.searchParams.get('body')).toContain(ref);
+  });
+  it('gives each replay a stable, searchable ref', () => {
+    expect(submissionRef('abc')).toBe(submissionRef('abc'));
+    expect(submissionRef('abc')).not.toBe(submissionRef('abd'));
+    expect(submissionRef('abc')).toMatch(/^EI[0-9a-z]{7}$/);
+  });
+});
+
+describe('checkPending (status shown on the board)', () => {
+  const p = { ref: 'EI0000abc', levelId: '1-1', secs: 9, at: 1_000_000, url: 'u' };
+  const reply = (body: unknown, ok = true) => (async () => ({ ok, json: async () => body })) as unknown as typeof fetch;
+  it('maps search results and labels to a status', async () => {
+    expect((await checkPending(p, reply({ items: [] }), p.at + 60_000)).kind).toBe('waiting');
+    expect((await checkPending(p, reply({ items: [] }), p.at + 20 * 60_000)).kind).toBe('missing');
+    expect((await checkPending(p, reply({ items: [{ html_url: 'h', labels: [] }] }))).kind).toBe('verifying');
+    expect(await checkPending(p, reply({ items: [{ html_url: 'h', labels: [{ name: 'score' }] }] }))).toEqual({ kind: 'ok', issue: 'h' });
+    expect((await checkPending(p, reply({ items: [{ html_url: 'h', labels: [{ name: 'score-rejected' }] }] }))).kind).toBe('rejected');
+    expect((await checkPending(p, reply({}, false))).kind).toBe('unknown');
   });
 });
 

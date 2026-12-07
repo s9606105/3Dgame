@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       # actions/checkout initialises a SHA-1 repo and cannot fetch this SHA-256 repository
       # ("couldn't find remote ref <64-hex>"), so check out with plain git instead.

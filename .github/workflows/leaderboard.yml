@@ -103,6 +103,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.issue.number }}
+          # The game reads these labels to show the player their submission's status.
+          LABEL: ${{ steps.verify.outputs.result == 'ok' && 'score' || 'score-rejected' }}
         run: |
           gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" -F body=@report.md > /dev/null
-          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/labels" -f "labels[]=score" > /dev/null || true
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/labels" -f "labels[]=${LABEL}" > /dev/null || true

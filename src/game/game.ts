@@ -36,7 +36,8 @@ import { Editor } from '../ui/editor';
 import { playFeedback } from './feedback';
 import type { GalleryScreen } from '../ui/gallery-screen';
 import type { BoardScreen } from '../ui/board-screen';
-import { scoreSubmitUrl } from './leaderboard';
+import { scoreSubmitUrl, submissionRef } from './leaderboard';
+import { SubmitScreen } from '../ui/submit-screen';
 import { Coach } from './coach';
 import { PlaytestLog } from './playtest';
 import type { PlaytestScreen } from '../ui/playtest-screen';
@@ -98,6 +99,7 @@ export class Game {
   private levelStartedAt = 0;
   challenge: Challenge | null = null;
   private readonly card = new ResultCard();
+  private readonly submitScreen = new SubmitScreen();
   /** Set while playing a player-made level: from the editor (test run) or from a friend's link. */
   private custom: { lv: CustomLevel; source: 'editor' | 'link' } | null = null;
   /** Where to go back to when the editor closes. */
@@ -309,15 +311,17 @@ export class Game {
       return;
     }
     const def = this.sim.level;
+    const secs = this.curr.tick / 60;
     const code = await encodeReplay(this.rec.snapshot());
     const replay = `https://s9606105.github.io/3Dgame/?level=${this.levelIndex + 1}#r=${code}`;
-    const url = scoreSubmitUrl(def.id, levelName(def), replay, this.curr.tick / 60);
+    const ref = submissionRef(code);
+    const url = scoreSubmitUrl(def.id, levelName(def), replay, secs, ref);
     // GitHub's issue form accepts long URLs, but browsers cap around 8 KB on some platforms.
     if (url.length > 8000) {
       this.hud.banner(t('這段重播太長，無法直接上榜，請縮短錄製次數再試'));
       return;
     }
-    window.open(url, '_blank', 'noopener');
+    this.submitScreen.open({ ref, levelId: def.id, secs, url });
   }
 
   openGallery(): void {
@@ -917,6 +921,7 @@ export class Game {
   }
 
   next(): void {
+    if (this.submitScreen.isOpen) return; // Enter on the 上榜 sheet must not skip to the next level
     if (this.phase === 'complete') this.card.next();
   }
 

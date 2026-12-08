@@ -12,8 +12,9 @@
 
 import { analyseReplay, decodeReplay, levelOf } from '../sim/replay';
 import { Sim, initPhysics } from '../sim/sim';
+import { PHYSICS_VERSION } from '../sim/physics-version';
 
-export type Verified = { ok: true; levelId: string; levelName: string; ticks: number; echoes: number } | { ok: false; reason: string };
+export type Verified = { ok: true; levelId: string; levelName: string; ticks: number; echoes: number; pv: number } | { ok: false; reason: string };
 
 const CODE_RE = /#r=([A-Za-z0-9_-]{8,200000})/;
 
@@ -33,7 +34,7 @@ export async function verifyScore(body: string): Promise<Verified> {
     try {
       const r = analyseReplay(sim, log);
       if (!r.completed) return { ok: false, reason: '重跑之後沒有抵達終點' };
-      return { ok: true, levelId: def.id, levelName: def.name, ticks: r.ticks, echoes: r.echoes };
+      return { ok: true, levelId: def.id, levelName: def.name, ticks: r.ticks, echoes: r.echoes, pv: PHYSICS_VERSION };
     } finally {
       sim.dispose();
     }

@@ -14,6 +14,7 @@
  */
 
 import bundled from './gallery.json';
+import { t } from '../i18n/i18n';
 
 export const REPO = 's9606105/3Dgame';
 const LABEL = 'level';
@@ -113,7 +114,7 @@ export async function loadGallery(fetcher: typeof fetch = fetch.bind(globalThis)
       headers: { Accept: 'application/vnd.github+json' },
       signal: ctl.signal,
     }).finally(() => clearTimeout(timer));
-    if (res.status === 403 || res.status === 429) return { live: [], curated, error: '投稿區暫時讀取太頻繁，先玩精選關卡吧（大約一小時後恢復）' };
+    if (res.status === 403 || res.status === 429) return { live: [], curated, error: t('投稿區暫時讀取太頻繁，先玩精選關卡吧（大約一小時後恢復）') };
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const live = parseIssues(await res.json());
     try {
@@ -123,7 +124,7 @@ export async function loadGallery(fetcher: typeof fetch = fetch.bind(globalThis)
     }
     return { live, curated, error: null };
   } catch {
-    return { live: [], curated, error: '連不上投稿區，先玩精選關卡吧' };
+    return { live: [], curated, error: t('連不上投稿區，先玩精選關卡吧') };
   }
 }
 
@@ -137,11 +138,11 @@ export async function loadGallery(fetcher: typeof fetch = fetch.bind(globalThis)
 export function submitUrl(name: string, code: string): string {
   const play = `https://s9606105.github.io/3Dgame/#L=${code}`;
   const body = [
-    '我想投稿這一關到回聲島關卡庫：',
+    t('我想投稿這一關到回聲島關卡庫：'),
     '',
     play,
     '',
-    '（請不要改上面的連結。版主試玩後會加上 level 標籤，關卡就會出現在遊戲的關卡庫裡。）',
+    t('（請不要改上面的連結。版主試玩後會加上 level 標籤，關卡就會出現在遊戲的關卡庫裡。）'),
   ].join('\n');
   const q = new URLSearchParams({ title: `[關卡] ${clip(name, TITLE_MAX)}`, body, labels: 'submission' });
   return `https://github.com/${REPO}/issues/new?${q.toString()}`;

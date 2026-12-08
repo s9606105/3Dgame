@@ -375,6 +375,17 @@ body.touch #hud-echo {
   padding: 8px 14px;
 }
 
+/* Live guidance on the first levels: warmer, with a marker so it reads as "do this now". */
+#hud-hint.coach {
+  background: rgba(255, 214, 122, 0.92);
+  color: #2a2440;
+  font-weight: 600;
+}
+#hud-hint.coach::before {
+  content: '▶ ';
+  color: #c76b00;
+}
+
 body.touch #hud-hint {
   font-size: 12px;
   padding: 8px 12px;
@@ -1051,3 +1062,9 @@ ol.board li { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 8px; al
 ol.board .rank { text-align: center; font-variant-numeric: tabular-nums; }
 ol.board .who { color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ol.board .time { font-variant-numeric: tabular-nums; opacity: 0.85; font-size: 14px; }
+ol.board li.ref { opacity: 0.65; font-style: italic; }
+ol.steps { text-align: left; margin: 8px 0 4px; padding-left: 1.4em; line-height: 1.6; }
+ul.mine { list-style: none; padding: 0; margin: 0 0 8px; text-align: left; font-size: 14px; }
+ul.mine li { padding: 4px 0; }
+ul.mine a { margin-left: 4px; }
+.mine-head { margin-bottom: 2px; font-weight: 600; }

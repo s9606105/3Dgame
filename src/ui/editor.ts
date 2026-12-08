@@ -9,6 +9,7 @@
  */
 
 import { submitUrl } from '../game/gallery';
+import { t } from '../i18n/i18n';
 import {
   type CustomLevel,
   type CustomObj,
@@ -36,30 +37,30 @@ interface ToolDef {
 }
 
 const TOOLS: ToolDef[] = [
-  { id: 'floor', label: '地面', tip: '可以走的地面', tool: { kind: 'tile', tile: Tile.Floor } },
-  { id: 'step', label: '矮台', tip: '高 1.2 公尺，跳得上去', tool: { kind: 'tile', tile: Tile.Step } },
-  { id: 'cliff', label: '高台', tip: '高 2.4 公尺，要踩著回聲才上得去', tool: { kind: 'tile', tile: Tile.Cliff } },
-  { id: 'tower', label: '高塔', tip: '高 7 公尺，要靠風扇', tool: { kind: 'tile', tile: Tile.Tower } },
-  { id: 'crumble', label: '碎石', tip: '踩上去一下就掉', tool: { kind: 'tile', tile: Tile.Crumble } },
-  { id: 'erase', label: '橡皮擦', tip: '先擦物件，再擦地形', tool: { kind: 'erase' } },
-  { id: 'spawn', label: '起點', tip: '玩家出生的地方（面向上方）', tool: { kind: 'obj', obj: 'spawn' } },
-  { id: 'goal', label: '終點', tip: '走到這裡就過關', tool: { kind: 'obj', obj: 'goal' } },
-  { id: 'plate', label: '壓力板', tip: '有重量時啟動同顏色的機關', tool: { kind: 'obj', obj: 'plate' } },
-  { id: 'switch', label: '開關', tip: '踩一下切換開或關', tool: { kind: 'obj', obj: 'switch' } },
-  { id: 'timer', label: '計時板', tip: `離開後還會維持 ${TIMER_SECONDS} 秒`, tool: { kind: 'obj', obj: 'timer' } },
-  { id: 'door', label: '門', tip: '同顏色壓力板全部啟動才開；再點一次可旋轉', tool: { kind: 'obj', obj: 'door' } },
-  { id: 'idoor', label: '反向門', tip: '平常開著，壓力板啟動時關上', tool: { kind: 'obj', obj: 'idoor' } },
-  { id: 'fan', label: '風扇', tip: '把你吹上高塔；沒有同色壓力板就一直轉', tool: { kind: 'obj', obj: 'fan' } },
-  { id: 'pad', label: '彈跳墊', tip: '彈到約 3.8 公尺高', tool: { kind: 'obj', obj: 'pad' } },
-  { id: 'portal', label: '星門', tip: '同顏色兩個一組，互相傳送', tool: { kind: 'obj', obj: 'portal' } },
-  { id: 'box', label: '箱子', tip: '可以拿起來搬（G 鍵），能壓板子、當台階', tool: { kind: 'obj', obj: 'box' } },
-  { id: 'belt', label: '輸送帶', tip: `把人和箱子往箭頭方向送（每秒 ${BELT_SPEED} 公尺）；再點一次換方向；有同色壓力板時，壓住才會轉`, tool: { kind: 'obj', obj: 'belt' } },
-  { id: 'lift', label: '升降台', tip: '上下來回 2.4 公尺，能載你上高台；有同色壓力板時，壓住才會動', tool: { kind: 'obj', obj: 'lift' } },
-  { id: 'tfan', label: '計時風扇', tip: `吹 ${TFAN_SECONDS} 秒、停 ${TFAN_SECONDS} 秒，每一輪從頭計時；回聲要抓準節奏`, tool: { kind: 'obj', obj: 'tfan' } },
+  { id: 'floor', label: t('地面'), tip: t('可以走的地面'), tool: { kind: 'tile', tile: Tile.Floor } },
+  { id: 'step', label: t('矮台'), tip: t('高 1.2 公尺，跳得上去'), tool: { kind: 'tile', tile: Tile.Step } },
+  { id: 'cliff', label: t('高台'), tip: t('高 2.4 公尺，要踩著回聲才上得去'), tool: { kind: 'tile', tile: Tile.Cliff } },
+  { id: 'tower', label: t('高塔'), tip: t('高 7 公尺，要靠風扇'), tool: { kind: 'tile', tile: Tile.Tower } },
+  { id: 'crumble', label: t('碎石'), tip: t('踩上去一下就掉'), tool: { kind: 'tile', tile: Tile.Crumble } },
+  { id: 'erase', label: t('橡皮擦'), tip: t('先擦物件，再擦地形'), tool: { kind: 'erase' } },
+  { id: 'spawn', label: t('起點'), tip: t('玩家出生的地方（面向上方）'), tool: { kind: 'obj', obj: 'spawn' } },
+  { id: 'goal', label: t('終點'), tip: t('走到這裡就過關'), tool: { kind: 'obj', obj: 'goal' } },
+  { id: 'plate', label: t('壓力板'), tip: t('有重量時啟動同顏色的機關'), tool: { kind: 'obj', obj: 'plate' } },
+  { id: 'switch', label: t('開關'), tip: t('踩一下切換開或關'), tool: { kind: 'obj', obj: 'switch' } },
+  { id: 'timer', label: t('計時板'), tip: t('離開後還會維持 {n} 秒', { n: TIMER_SECONDS }), tool: { kind: 'obj', obj: 'timer' } },
+  { id: 'door', label: t('門'), tip: t('同顏色壓力板全部啟動才開；再點一次可旋轉'), tool: { kind: 'obj', obj: 'door' } },
+  { id: 'idoor', label: t('反向門'), tip: t('平常開著，壓力板啟動時關上'), tool: { kind: 'obj', obj: 'idoor' } },
+  { id: 'fan', label: t('風扇'), tip: t('把你吹上高塔；沒有同色壓力板就一直轉'), tool: { kind: 'obj', obj: 'fan' } },
+  { id: 'pad', label: t('彈跳墊'), tip: t('彈到約 3.8 公尺高'), tool: { kind: 'obj', obj: 'pad' } },
+  { id: 'portal', label: t('星門'), tip: t('同顏色兩個一組，互相傳送'), tool: { kind: 'obj', obj: 'portal' } },
+  { id: 'box', label: t('箱子'), tip: t('可以拿起來搬（G 鍵），能壓板子、當台階'), tool: { kind: 'obj', obj: 'box' } },
+  { id: 'belt', label: t('輸送帶'), tip: t('把人和箱子往箭頭方向送（每秒 {n} 公尺）；再點一次換方向；有同色壓力板時，壓住才會轉', { n: BELT_SPEED }), tool: { kind: 'obj', obj: 'belt' } },
+  { id: 'lift', label: t('升降台'), tip: t('上下來回 2.4 公尺，能載你上高台；有同色壓力板時，壓住才會動'), tool: { kind: 'obj', obj: 'lift' } },
+  { id: 'tfan', label: t('計時風扇'), tip: t('吹 {n} 秒、停 {n} 秒，每一輪從頭計時；回聲要抓準節奏', { n: TFAN_SECONDS }), tool: { kind: 'obj', obj: 'tfan' } },
 ];
 
 const LINK_CSS = ['#ffc94a', '#ff6fae', '#8f7dff', '#5df2a0'];
-const LINK_NAMES = ['黃', '粉', '紫', '綠'];
+const LINK_NAMES = ['黃', '粉', '紫', '綠'].map((c) => t('{c}色', { c: t(c) }));
 /** Same shapes as the 3D emblems, so colour-blind makers can match groups. */
 const LINK_SHAPES = ['○', '△', '□', '◇'];
 const TILE_CSS: Record<number, string> = {
@@ -212,19 +213,19 @@ export class Editor {
    */
   async share(): Promise<void> {
     if (!this.isCleared) {
-      this.renderStatus('分享前要先按「試玩」自己通關一次，確定這關過得了。');
+      this.renderStatus(t('分享前要先按「試玩」自己通關一次，確定這關過得了。'));
       return;
     }
     const url = `${location.origin}${location.pathname}#L=${await encodeLevel(this.lv)}`;
     try {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-        await navigator.share({ title: '回聲島自訂關卡', text: `來玩我做的回聲島關卡「${this.lv.name}」！`, url });
+        await navigator.share({ title: t('回聲島自訂關卡'), text: t('來玩我做的回聲島關卡「{name}」！', { name: this.lv.name }), url });
         return;
       }
       await navigator.clipboard.writeText(url);
-      this.renderStatus('關卡連結已複製，貼給朋友吧！');
+      this.renderStatus(t('關卡連結已複製，貼給朋友吧！'));
     } catch {
-      this.renderStatus('複製失敗，請手動複製下面的連結：');
+      this.renderStatus(t('複製失敗，請手動複製下面的連結：'));
     }
     this.shareBox.value = url;
     this.shareBox.hidden = false;
@@ -234,12 +235,12 @@ export class Editor {
   /** Opens a prefilled GitHub issue that submits this level to the gallery. */
   async submit(): Promise<void> {
     if (!this.isCleared) {
-      this.renderStatus('投稿前要先按「試玩」自己通關一次，確定這關過得了。');
+      this.renderStatus(t('投稿前要先按「試玩」自己通關一次，確定這關過得了。'));
       return;
     }
     const url = submitUrl(this.lv.name, await encodeLevel(this.lv));
     const w = window.open(url, '_blank', 'noopener');
-    this.renderStatus(w ? '已開啟 GitHub 投稿頁（需要 GitHub 帳號），送出後等版主審核。' : '瀏覽器擋住了新分頁，請允許彈出視窗後再按一次。');
+    this.renderStatus(w ? t('已開啟 GitHub 投稿頁（需要 GitHub 帳號），送出後等版主審核。') : t('瀏覽器擋住了新分頁，請允許彈出視窗後再按一次。'));
   }
 
   // ------------------------------------------------------------------ editing
@@ -247,8 +248,8 @@ export class Editor {
   private buildTools(): void {
     const box = $('ed-tools');
     const groups: [string, ToolDef[]][] = [
-      ['地形', TOOLS.slice(0, 6)],
-      ['物件', TOOLS.slice(6)],
+      [t('地形'), TOOLS.slice(0, 6)],
+      [t('物件'), TOOLS.slice(6)],
     ];
     for (const [title, defs] of groups) {
       const h = document.createElement('div');
@@ -281,7 +282,7 @@ export class Editor {
       b.className = 'ed-color';
       b.style.background = css;
       b.textContent = LINK_SHAPES[i]!;
-      b.setAttribute('aria-label', `${LINK_NAMES[i]}色（${LINK_SHAPES[i]}）`);
+      b.setAttribute('aria-label', `${LINK_NAMES[i]}（${LINK_SHAPES[i]}）`);
       b.addEventListener('click', () => {
         this.color = i;
         this.refreshTools();
@@ -395,7 +396,7 @@ export class Editor {
       if (same.length >= 2) this.lv.objs.splice(this.lv.objs.indexOf(same[0]!), 1);
     }
     if (this.lv.objs.length >= 80) {
-      this.renderStatus('物件太多了（最多 80 個）');
+      this.renderStatus(t('物件太多了（最多 80 個）'));
       return;
     }
     if (this.lv.tiles[z * GRID + x] === Tile.Empty) this.lv.tiles[z * GRID + x] = Tile.Floor;
@@ -407,8 +408,8 @@ export class Editor {
 
   private renderStatus(msg?: string): void {
     const p = problems(this.lv);
-    const tip = `${this.tool.label}：${this.tool.tip}${LINKED.has((this.tool.tool as { obj?: ObjKind }).obj ?? 'spawn') ? `（目前 ${LINK_NAMES[this.color]}色）` : ''}`;
-    const state = p.length ? `⚠ ${p.join('、')}` : this.isCleared ? '✓ 你已通關，可以分享' : '分享前要先試玩並通關一次';
+    const tip = `${this.tool.label}：${this.tool.tip}${LINKED.has((this.tool.tool as { obj?: ObjKind }).obj ?? 'spawn') ? t('（目前 {c}）', { c: LINK_NAMES[this.color]! }) : ''}`;
+    const state = p.length ? `⚠ ${p.map((x) => t(x)).join(t('、'))}` : this.isCleared ? t('✓ 你已通關，可以分享') : t('分享前要先試玩並通關一次');
     this.status.textContent = msg ?? `${state}　·　${tip}`;
     this.status.classList.toggle('warn', p.length > 0 && !msg);
     ($('ed-share') as HTMLButtonElement).classList.toggle('ready', this.isCleared);
@@ -512,7 +513,7 @@ export class Editor {
         g.beginPath();
         g.arc(cx, cy, s * 0.34, 0, Math.PI * 2);
         g.fill();
-        glyph('起', '#ff7a3d', 0.4);
+        glyph(t('起'), '#ff7a3d', 0.4);
         break;
       case 'goal':
         g.fillStyle = '#fff3c4';

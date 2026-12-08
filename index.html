@@ -49,9 +49,11 @@
           <button id="board-hud-btn" type="button" aria-label="排行榜">排行榜</button>
           <button id="relay-hud-btn" type="button" aria-label="把回聲傳給朋友接力">接力</button>
           <button id="music-hud-btn" type="button" aria-pressed="true">音樂：開</button>
+          <button id="playtest-hud-btn" type="button" aria-label="試玩紀錄">試玩紀錄</button>
           <button id="character-hud-btn" type="button" aria-label="選擇角色">角色</button>
           <button id="editor-hud-btn" type="button" aria-label="關卡編輯器">編輯器</button>
           <button id="menu-btn" type="button" aria-label="選擇關卡">關卡</button>
+          <button id="lang-hud-btn" type="button" aria-label="Language / 語言">English</button>
         </div>
       </nav>
       <div id="banner" role="status" aria-live="polite"></div>
@@ -71,6 +73,7 @@
           <button id="board-btn" type="button" class="secondary">排行榜</button>
           <button id="character-btn" type="button" class="secondary">選擇角色</button>
           <button id="editor-btn" type="button" class="secondary">關卡編輯器</button>
+          <button id="lang-btn" type="button" class="secondary" aria-label="Language / 語言">English</button>
         </div>
         <p class="note" id="daily-note"></p>
         <ul class="how">
@@ -92,9 +95,43 @@
         <div class="actions">
           <button id="next-btn" type="button">下一關</button>
           <button id="share-btn" type="button" class="secondary">分享挑戰連結</button>
-          <button id="submit-btn" type="button" class="secondary" hidden>上榜</button>
+          <button id="submit-btn" type="button" class="secondary" hidden>上傳到排行榜</button>
         </div>
         <input id="share-url" type="text" readonly hidden aria-label="分享連結" />
+      </div>
+    </section>
+
+    <section id="submit-screen" class="screen" hidden>
+      <div class="card">
+        <p class="kicker">LEADERBOARD</p>
+        <h2 class="small">上傳到排行榜</h2>
+        <p class="lead">把這一輪的重播交給機器人驗證，通過後你的名字和時間會出現在這一關的排行榜上。</p>
+        <ol class="steps">
+          <li>需要一個 GitHub 帳號（免費）。</li>
+          <li>按下面的按鈕會打開 GitHub，標題和重播連結都已經填好。</li>
+          <li>在 GitHub 頁面按綠色的「Create」送出。</li>
+          <li>機器人重跑你的重播（改不了假），大約 2～5 分鐘後上榜。進度可以在「排行榜」裡看。</li>
+        </ol>
+        <p class="note" id="submit-note"></p>
+        <div class="actions">
+          <a id="submit-go" class="button-link" target="_blank" rel="noopener">打開 GitHub 送出</a>
+          <button id="submit-close" type="button" class="secondary">返回</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="playtest-screen" class="screen" hidden>
+      <div class="card wide">
+        <p class="kicker">PLAYTEST</p>
+        <h2 class="small">試玩紀錄</h2>
+        <p class="note" id="playtest-note"></p>
+        <div id="playtest-list"></div>
+        <div class="actions">
+          <button id="playtest-report" type="button">回報到 GitHub</button>
+          <button id="playtest-copy" type="button" class="secondary">複製紀錄</button>
+          <button id="playtest-clear" type="button" class="secondary">清除</button>
+          <button id="playtest-close" type="button" class="secondary">關閉</button>
+        </div>
       </div>
     </section>
 
@@ -158,7 +195,8 @@
       <div class="card wide">
         <p class="kicker">LEADERBOARD</p>
         <h2 class="small">排行榜</h2>
-        <p class="note">每筆成績都由機器人重跑重播驗證過，改不了假。過關後按「上榜」投稿。</p>
+        <p class="note">每筆成績都由機器人重跑重播驗證過，改不了假。過關後按「上傳到排行榜」（需要 GitHub 帳號）。</p>
+        <div id="board-mine"></div>
         <label class="board-pick">關卡 <select id="board-level"></select></label>
         <p class="note" id="board-status"></p>
         <div id="board-list"></div>

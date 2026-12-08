@@ -4,9 +4,11 @@ name: Leaderboard
 # re-simulated with the game's own deterministic sim. Only the re-run's result counts, so the
 # title and text cannot fake a time. Verified scores go to the `leaderboard-data` branch, which
 # the game reads from raw.githubusercontent.com: no database, no server.
+# Opened only: editing an issue never re-runs verification (a failed run means a new submission,
+# which counts against the hourly cap below).
 on:
   issues:
-    types: [opened, edited]
+    types: [opened]
 
 permissions:
   contents: write
@@ -24,7 +26,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
+      # Before anything costly: at most 5 submissions per account and 60 in total per hour, so a
+      # flood of issues cannot starve CI of runners. Over the cap the job only replies and stops.
+      - name: Rate limit
+        id: rate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOGIN: ${{ github.event.issue.user.login }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          SINCE=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+          q() { gh api -X GET search/issues -f q="repo:${GITHUB_REPOSITORY} is:issue in:title 成績 created:>=${SINCE} $1" --jq .total_count 2>/dev/null || echo 0; }
+          MINE=$(q "author:${LOGIN}")
+          ALL=$(q "")
+          echo "mine=$MINE all=$ALL"
+          if [ "$MINE" -gt 5 ] || [ "$ALL" -gt 60 ]; then
+            printf '⏳ 一小時內的成績投稿太多了（每個帳號 5 筆、全站 60 筆），這一筆先不驗證。請過一小時再從遊戲重新送出。\n\n<sub>由排行榜機器人自動回覆。</sub>\n' > report.md
+            gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" -F body=@report.md > /dev/null
+            echo "over=1" >> "$GITHUB_OUTPUT"
+          fi
       - name: Checkout (SHA-256 repository)
+        if: steps.rate.outputs.over != '1'
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -36,11 +58,14 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin "${{ github.event.repository.default_branch }}"
           git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
+        if: steps.rate.outputs.over != '1'
         with:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+        if: steps.rate.outputs.over != '1'
       - name: Re-run the replay
+        if: steps.rate.outputs.over != '1'
         id: verify
         env:
           MODE: verify
@@ -74,10 +99,12 @@ jobs:
           echo "Could not publish after 5 attempts" >&2
           exit 1
       - name: Reply
-        if: always() && hashFiles('report.md') != ''
+        if: always() && steps.rate.outputs.over != '1' && hashFiles('report.md') != ''
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.issue.number }}
+          # The game reads these labels to show the player their submission's status.
+          LABEL: ${{ steps.verify.outputs.result == 'ok' && 'score' || 'score-rejected' }}
         run: |
           gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" -F body=@report.md > /dev/null
-          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/labels" -f "labels[]=score" > /dev/null || true
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/labels" -f "labels[]=${LABEL}" > /dev/null || true

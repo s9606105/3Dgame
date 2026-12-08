@@ -15,17 +15,29 @@ import { CharacterSelect } from './ui/character-select';
 import { Editor } from './ui/editor';
 import { GalleryScreen } from './ui/gallery-screen';
 import { BoardScreen } from './ui/board-screen';
+import { PlaytestScreen } from './ui/playtest-screen';
+import { PlaytestLog } from './game/playtest';
 import { Hud } from './ui/hud';
 import { LevelSelect } from './ui/level-select';
 import { Progress } from './ui/progress';
+import { lang, switchLang, t, translateDom } from './i18n/i18n';
 
 async function boot(): Promise<void> {
+  translateDom(document.body);
+  for (const id of ['lang-btn', 'lang-hud-btn']) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    // Each button names the *other* language in that language, so it reads right to whoever needs it.
+    b.textContent = lang() === 'zh' ? 'English' : '中文';
+    b.setAttribute('lang', lang() === 'zh' ? 'en' : 'zh-Hant');
+    b.addEventListener('click', () => switchLang(lang() === 'zh' ? 'en' : 'zh'));
+  }
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   // The title card is plain HTML and shows at once; keep its buttons honest until the game is ready.
   const startBtn = document.getElementById('start-btn') as HTMLButtonElement | null;
   if (startBtn) {
     startBtn.disabled = true;
-    startBtn.textContent = '載入中…';
+    startBtn.textContent = t('載入中…');
   }
   // Start the physics WASM download now, in parallel with renderer setup (it is the largest file).
   const physics = initPhysics();
@@ -52,9 +64,11 @@ async function boot(): Promise<void> {
     const characters = new CharacterSelect();
     const gallery = new GalleryScreen();
     const board = new BoardScreen();
-    hud.setTech(`${stage.backend} · v1.3`);
+    const playtest = PlaytestLog.load();
+    const playtestScreen = new PlaytestScreen(playtest, 'v1.4');
+    hud.setTech(`${stage.backend} · v1.4`);
     hud.setTouch(input.isTouch);
-    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery, board);
+    const game = new Game(stage, input, hud, audio, progress, levels, editor, characters, gallery, board, playtest, playtestScreen);
 
     const params = new URLSearchParams(location.search);
     const fromUrl = params.has('level') ? Number(params.get('level')) - 1 : progress.firstOpen();
@@ -62,7 +76,7 @@ async function boot(): Promise<void> {
 
     if (startBtn) {
       startBtn.disabled = false;
-      startBtn.textContent = '開始遊戲';
+      startBtn.textContent = t('開始遊戲');
     }
     document.getElementById('start-btn')?.addEventListener('click', () => {
       game.start();
@@ -81,9 +95,9 @@ async function boot(): Promise<void> {
       box.select();
       try {
         await navigator.clipboard.writeText(url);
-        $('progress-note').textContent = `已複製 ${progress.clearedCount} 關的進度連結。存到記事本或傳給自己，之後打開就能還原。`;
+        $('progress-note').textContent = t('已複製 {n} 關的進度連結。存到記事本或傳給自己，之後打開就能還原。', { n: progress.clearedCount });
       } catch {
-        $('progress-note').textContent = '請手動複製下面的連結保存。';
+        $('progress-note').textContent = t('請手動複製下面的連結保存。');
       }
     });
     for (const id of ['gallery-btn', 'gallery-hud-btn']) {
@@ -94,7 +108,7 @@ async function boot(): Promise<void> {
     }
     const musicBtn = $('music-hud-btn');
     const showMusic = (on: boolean) => {
-      musicBtn.textContent = on ? '音樂：開' : '音樂：關';
+      musicBtn.textContent = on ? t('音樂：開') : t('音樂：關');
       musicBtn.setAttribute('aria-pressed', String(on));
     };
     showMusic(audio.musicEnabled);
@@ -102,6 +116,7 @@ async function boot(): Promise<void> {
       audio.unlock();
       showMusic(audio.toggleMusic());
     });
+    document.getElementById('playtest-hud-btn')?.addEventListener('click', () => game.openPlaytest());
     document.getElementById('relay-hud-btn')?.addEventListener('click', () => void game.shareRelay());
     document.getElementById('relay-accept')?.addEventListener('click', () => void game.acceptRelay());
     document.getElementById('submit-btn')?.addEventListener('click', () => game.submitFromCard());
@@ -143,8 +158,8 @@ async function boot(): Promise<void> {
     const screen = document.getElementById('error-screen') as HTMLElement;
     (document.getElementById('title-screen') as HTMLElement).hidden = true;
     (document.getElementById('error-text') as HTMLElement).textContent = (err as { network?: boolean }).network
-      ? '物理引擎下載失敗，可能是網路不穩。請重新整理頁面再試一次。'
-      : '你的瀏覽器無法建立 3D 畫面（需要 WebGPU 或 WebGL 2）。請改用最新版 Chrome、Edge、Firefox 或 Safari。';
+      ? t('物理引擎下載失敗，可能是網路不穩。請重新整理頁面再試一次。')
+      : t('你的瀏覽器無法建立 3D 畫面（需要 WebGPU 或 WebGL 2）。請改用最新版 Chrome、Edge、Firefox 或 Safari。');
     screen.hidden = false;
   }
 }

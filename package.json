@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "gen:solutions": "GEN_SOLUTIONS=1 vitest run --no-file-parallelism && GEN_PAR=1 vitest run tests/par.test.ts",
+    "gen:solutions": "GEN_SOLUTIONS=1 vitest run --no-file-parallelism && GEN_PAR=1 vitest run tests/par.test.ts && GEN_PAR=1 vitest run tests/physics-stamp.test.ts",
     "shot": "node scripts/screenshot.mjs",
     "determinism": "node scripts/determinism.mjs"
   },

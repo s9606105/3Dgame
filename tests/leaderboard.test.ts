@@ -96,3 +96,14 @@ describe('verifyScore (what the workflow runs)', () => {
     expect((await verifyScore(`#r=${code.slice(0, code.length >> 1)}`)).ok).toBe(false);
   });
 });
+
+describe('vs built-in solution', () => {
+  it('compares to tenths', async () => {
+    const { solutionSecs, vsSolutionText } = await import('../src/game/leaderboard');
+    expect(solutionSecs('1-1')).toBeGreaterThan(0);
+    expect(solutionSecs('nope')).toBeUndefined();
+    expect(vsSolutionText(3.5, 3.9)).toContain('快了 0.4 秒');
+    expect(vsSolutionText(3.92, 3.9)).toContain('一樣快');
+    expect(vsSolutionText(5, 3.9)).toContain('還差 1.1 秒');
+  });
+});

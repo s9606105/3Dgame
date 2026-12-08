@@ -215,6 +215,13 @@ export const EN: Record<string, string> = {
   '✗ 沒通過驗證': '✗ failed verification',
   暫時查不到狀態: "status unavailable right now",
 
+  '內建解法 {s} 秒': 'Built-in solution {s} s',
+  '：你快了 {d} 秒！': ': you were {d} s faster!',
+  '：一樣快！': ': dead even!',
+  '：還差 {d} 秒。': ': {d} s behind.',
+  '你（本機最佳）': 'You (best on this device)',
+  跟內建解法比: 'Compared with the built-in solution',
+
   // Links
   '已還原 {n} 關的進度': 'Restored progress for {n} levels',
   '進度已是最新，不需要還原': 'Your progress is already up to date',

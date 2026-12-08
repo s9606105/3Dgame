@@ -63,7 +63,7 @@ async function boot(): Promise<void> {
     const editor = new Editor();
     const characters = new CharacterSelect();
     const gallery = new GalleryScreen();
-    const board = new BoardScreen();
+    const board = new BoardScreen(progress);
     const playtest = PlaytestLog.load();
     const playtestScreen = new PlaytestScreen(playtest, 'v1.4');
     hud.setTech(`${stage.backend} · v1.4`);

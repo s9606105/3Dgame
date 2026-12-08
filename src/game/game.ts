@@ -36,7 +36,7 @@ import { Editor } from '../ui/editor';
 import { playFeedback } from './feedback';
 import type { GalleryScreen } from '../ui/gallery-screen';
 import type { BoardScreen } from '../ui/board-screen';
-import { scoreSubmitUrl, submissionRef } from './leaderboard';
+import { scoreSubmitUrl, solutionSecs, submissionRef, vsSolutionText } from './leaderboard';
 import { SubmitScreen } from '../ui/submit-screen';
 import { Coach } from './coach';
 import { PlaytestLog } from './playtest';
@@ -782,6 +782,9 @@ export class Game {
       let stats = last
         ? t('你走完了全部 {n} 關！最後一輪 {s} 秒（{best}）。更多島嶼正在路上。', { n: LEVELS.length, s: secs.toFixed(1), best })
         : t('用了 {n} 個回聲，最後一輪 {s} 秒（{best}）。', { n: used, s: secs.toFixed(1), best });
+      // Account-free yardstick: the built-in solution's final run (par.json), local only.
+      const sol = solutionSecs(def.id);
+      if (sol !== undefined) stats += ' ' + vsSolutionText(secs, sol);
       let kicker = islandDone ? t('島嶼完成') : t('通關');
       if (vs !== null) {
         const d = Math.abs(secs - vs).toFixed(1);

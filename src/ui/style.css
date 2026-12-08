@@ -1068,3 +1068,4 @@ ul.mine { list-style: none; padding: 0; margin: 0 0 8px; text-align: left; font-
 ul.mine li { padding: 4px 0; }
 ul.mine a { margin-left: 4px; }
 .mine-head { margin-bottom: 2px; font-weight: 600; }
+ol.board li.you { opacity: 1; font-style: normal; font-weight: 600; }

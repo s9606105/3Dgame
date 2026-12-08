@@ -13,6 +13,7 @@
 
 import { REPO } from './gallery';
 import { t } from '../i18n/i18n';
+import par from '../sim/par.json';
 
 export interface ScoreEntry {
   /** GitHub login of the submitter. */
@@ -231,4 +232,28 @@ export function invalidateBoardCache(): void {
   } catch {
     // Nothing cached.
   }
+}
+
+/**
+ * The built-in solution's final-run time for a level, the account-free target every player
+ * can race. Undefined for levels without one.
+ * @param {string} levelId
+ * @return {number | undefined} Seconds.
+ */
+export function solutionSecs(levelId: string): number | undefined {
+  const p = (par as Record<string, { ticks: number }>)[levelId];
+  return p ? p.ticks / 60 : undefined;
+}
+
+/**
+ * "Built-in solution 3.9 s: you were 0.4 s faster!" Rounded to the tenths shown, so a tie on
+ * screen reads as a tie.
+ * @return {string}
+ */
+export function vsSolutionText(secs: number, sol: number): string {
+  const d = Math.round((secs - sol) * 10) / 10;
+  const base = t('內建解法 {s} 秒', { s: sol.toFixed(1) });
+  if (d < 0) return base + t('：你快了 {d} 秒！', { d: (-d).toFixed(1) });
+  if (d === 0) return base + t('：一樣快！');
+  return base + t('：還差 {d} 秒。', { d: d.toFixed(1) });
 }

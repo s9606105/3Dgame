@@ -264,8 +264,14 @@ try {
   await page.screenshot({ path: `${out}/submit-sheet.png` });
   await page.click('#submit-close');
   await page.evaluate((u) => localStorage.setItem('echo-isles:submissions:v1', JSON.stringify([{ ref: 'EI0000abc', levelId: '1-1', secs: 9.5, at: Date.now(), url: u }])), go);
+  // A local best (no account) shows as its own row, compared with the built-in solution.
+  await page.evaluate(() => localStorage.setItem('echo-isles:progress:v1', JSON.stringify({ best: { '1-1': 4.4 }, echoes: { '1-1': 1 } })));
+  await page.reload();
+  await page.waitForFunction(() => window.__echo, null, { timeout: 30000 });
   await page.click('#board-btn');
   await page.waitForSelector('#board-list ol.board li');
+  const you = await page.textContent('#board-list li.you .time');
+  if (you !== '4.4 秒 · +0.5') errors.push(`board: unexpected local best row ${you}`);
   if (!(await page.isVisible('#board-mine ul.mine li'))) errors.push('board: pending submission not listed');
   const who = await page.locator('#board-list li:not(.ref) .who').allTextContents();
   if (who.join('|') !== 'speedy|<b>x</b>') errors.push(`board: unexpected rows ${who}`);

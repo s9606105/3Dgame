@@ -6,6 +6,7 @@
 
 import { type Board, type PendingStatus, checkPending, fetchBoard, formatTicks, invalidateBoardCache, loadPending } from '../game/leaderboard';
 import par from '../sim/par.json';
+import type { Progress } from './progress';
 import { REPO } from '../game/gallery';
 import { LEVELS } from '../sim/levels';
 import { PHYSICS_VERSION } from '../sim/physics-version';
@@ -20,7 +21,7 @@ export class BoardScreen {
   private board: Board | null = null;
   onClose: () => void = () => undefined;
 
-  constructor() {
+  constructor(private readonly progress: Progress) {
     document.getElementById('board-close')?.addEventListener('click', () => this.close());
     for (const def of LEVELS) {
       const o = document.createElement('option');
@@ -70,6 +71,26 @@ export class BoardScreen {
       const time = document.createElement('span');
       time.className = 'time';
       time.textContent = t('{s} 秒 · {n} 回聲', { s: formatTicks(ref.ticks), n: ref.echoes });
+      li.append(rank, name, time);
+      ol.append(li);
+    }
+    // Your own best, from this browser: no account, never uploaded.
+    const mine = this.progress.best(this.pick.value);
+    if (mine !== undefined) {
+      const li = document.createElement('li');
+      li.className = 'ref you';
+      const rank = document.createElement('span');
+      rank.className = 'rank';
+      rank.textContent = '★';
+      const name = document.createElement('span');
+      name.className = 'who';
+      name.textContent = t('你（本機最佳）');
+      const time = document.createElement('span');
+      time.className = 'time';
+      const diff = ref ? mine - ref.ticks / 60 : null;
+      time.textContent =
+        t('{s} 秒', { s: mine.toFixed(1) }) + (diff === null ? '' : ` · ${diff <= 0 ? '−' : '+'}${Math.abs(diff).toFixed(1)}`);
+      if (diff !== null) time.title = t('跟內建解法比');
       li.append(rank, name, time);
       ol.append(li);
     }
